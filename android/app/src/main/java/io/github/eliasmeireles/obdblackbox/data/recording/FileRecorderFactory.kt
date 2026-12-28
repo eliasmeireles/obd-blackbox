@@ -13,9 +13,8 @@ class FileRecorderFactory(
     private val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
 
     override fun create(session: SessionInfo): SessionRecorder {
-        directory.mkdirs()
         val file = File(directory, "obd-${session.vehicle.replace(unsafeName, "_").take(48)}-${session.kind.fileTag}-${now().format(stamp)}-${session.id.take(8)}.csv")
         val diagnostics = DiagnosticFile(File(directory, "${file.nameWithoutExtension}.diagnostics.jsonl"))
-        return CsvRecorder(file.name, file.bufferedWriter(), diagnostics)
+        return CsvRecorder(file.name, file, diagnostics)
     }
 }

@@ -49,7 +49,11 @@ class Uploader(
         if (!enabled) return
         var failures = 0
         while (currentCoroutineContext().isActive) {
-            val outcome = runOnce()
+            // The queue itself fails when the phone is full, even to remove what was sent; the server ignores repeats.
+            val outcome = runCatching { runOnce() }.getOrElse { error ->
+                _status.update { it.copy(lastError = error.toString()) }
+                UploadOutcome.FAILED
+            }
             failures = if (outcome == UploadOutcome.FAILED) failures + 1 else 0
             if (outcome == UploadOutcome.IDLE) signal.awaitQueued(IDLE_DELAY_MS) else delay(delayAfter(outcome, failures))
         }

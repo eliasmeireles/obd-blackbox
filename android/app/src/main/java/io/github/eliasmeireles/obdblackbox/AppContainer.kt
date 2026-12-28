@@ -154,7 +154,7 @@ class AppContainer(context: Context) {
         lateinit var session: MonitorSession
         val source = createSource(config) { reading -> session.recordDiagnostic(reading.json) }
         val profile = vehicle.load()
-        session = MonitorSession(source, recorders, scope, vehicle = profile, fuelHistoryStore = PreferencesFuelHistoryStore(appContext, profile.historyKey), onEvent = blackBox::protect)
+        session = MonitorSession(source, recorders, scope, vehicle = profile, fuelHistoryStore = PreferencesFuelHistoryStore(appContext, profile.historyKey), onEvent = blackBox::protect, log = log)
         return Monitor(config, source, session)
     }
 
