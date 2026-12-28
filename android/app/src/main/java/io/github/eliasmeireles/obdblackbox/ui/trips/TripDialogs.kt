@@ -105,7 +105,7 @@ internal fun DeleteTripDialog(trip: TripFile, uploads: Boolean, actions: TripAct
         },
         confirmButton = {
             TextButton(onClick = { scope.launch { if (actions.onDelete(trip)) onDismiss() else failed = true } }) {
-                Text(text(R.string.msg_apagar), color = AppColors.Critical)
+                Text(text(R.string.delete), color = AppColors.Critical)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(text(R.string.msg_cancelar), color = AppColors.Muted) } },

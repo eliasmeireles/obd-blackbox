@@ -115,7 +115,7 @@ private fun TripCard(trip: TripFile, recording: Boolean, actions: TripActions, o
             TextButton(onClick = onOpen, enabled = summary == null || read?.hasReadings == true || (read?.diagnostics ?: 0) > 0) { Text(text(R.string.trip_view)) }
             TextButton(onClick = onShare) { Text(text(R.string.msg_compartilhar), color = AppColors.Accent) }
             if (recording) Text(text(R.string.trip_recording_hint), color = AppColors.Muted, fontSize = 12.sp)
-            else TextButton(onClick = onDelete) { Text(text(R.string.msg_apagar), color = AppColors.Muted) }
+            else TextButton(onClick = onDelete) { Text(text(R.string.delete), color = AppColors.Muted) }
         }
     }
 }
@@ -135,8 +135,9 @@ private fun contents(trip: TripFile, summary: TripSummary?): String = buildList 
     }
 }.joinToString(" · ")
 
-internal fun tripTitle(trip: TripFile): String =
-    "${tripDate(trip)} · ${text(if (trip.kind == SourceKind.SIMULATION) R.string.trip_simulation else R.string.trip_real_car)}"
+internal fun tripTitle(trip: TripFile): String = "${tripDate(trip)} · ${tripKind(trip)}"
+
+internal fun tripKind(trip: TripFile): String = text(if (trip.kind == SourceKind.SIMULATION) R.string.trip_simulation else R.string.trip_real_car)
 
 internal fun tripDate(trip: TripFile): String = SimpleDateFormat("dd/MM/yyyy HH:mm", TextResources.locale()).format(Date(trip.startedAtMs))
 

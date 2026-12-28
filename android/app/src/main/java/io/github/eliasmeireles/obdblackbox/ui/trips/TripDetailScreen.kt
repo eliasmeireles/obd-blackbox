@@ -71,8 +71,11 @@ internal fun TripDetailScreen(file: TripFile, recording: Boolean, actions: TripA
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) { charts(open.trip, rows, columns) }
             return@Column
         }
-        ScreenHeader(text(R.string.trip_back), tripTitle(file), onBack)
+        ScreenHeader(text(R.string.trip_back), tripDate(file), onBack)
         LazyColumn(Modifier.fillMaxSize(), listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                Text(listOf(tripKind(file), file.vehicle).filter { it.isNotBlank() }.joinToString(" · "), color = AppColors.Muted, fontSize = 13.sp)
+            }
             when {
                 loaded == null -> item { Text(text(R.string.trip_reading), color = AppColors.Muted) }
                 open == null -> item { Text(text(R.string.trip_unreadable), color = AppColors.Warning) }
@@ -93,7 +96,7 @@ internal fun TripDetailScreen(file: TripFile, recording: Boolean, actions: TripA
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onShare) { Text(text(R.string.msg_compartilhar), color = AppColors.Accent) }
                     if (recording) Text(text(R.string.trip_recording_hint), color = AppColors.Muted, fontSize = 13.sp)
-                    else TextButton(onClick = onDelete) { Text(text(R.string.msg_apagar), color = AppColors.Muted) }
+                    else TextButton(onClick = onDelete) { Text(text(R.string.delete), color = AppColors.Muted) }
                 }
             }
         }

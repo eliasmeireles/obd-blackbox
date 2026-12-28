@@ -477,6 +477,7 @@
     <string name="source_off">"CAR OFF"</string>
     <string name="source_test">"BRIDGE (TEST)"</string>
     <string name="source_connected">"CONNECTED"</string>
+    <string name="delete">"Delete"</string>
     <string name="trips">"Trips"</string>
     <string name="trip_back">"← Trips"</string>
     <string name="trip_back_to_trip">"← Trip"</string>
