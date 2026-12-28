@@ -142,7 +142,7 @@ class DiagnosticStorageTest : ResourceTest() {
             source.status.first { it is SourceStatus.Connected }
             assertTrue(source.clearDtcs().ok)
         }
-        assertEquals(listOf("DIAG", "DTC CLEAR"), bridge.sent.takeLast(2))
+        assertEquals(listOf("DIAG", "DTC CLEAR"), bridge.sent.filter { it.startsWith("D") })
         assertEquals(listOf("manual"), reasons(diagnosticFiles().single()))
     }
 
