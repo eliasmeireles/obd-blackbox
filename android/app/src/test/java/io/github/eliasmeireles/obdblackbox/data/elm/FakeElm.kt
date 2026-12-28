@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit
  * `ATDPN` reports. [gearbox] PIDs are answered by a second ECU, before the engine (as with some ECUs); `ATCRA`
  * keeps one ECU's replies and `ATH1` shows the CAN IDs. In this fixture, the engine refuses physical requests
  * (`7F 01 11`). [gearboxServices] are the second ECU's replies to the other services (`03` to `4301…`);
+ * [selfTests] are the mode 06 records of each monitor; one starting with `!` is sent as is.
  * [failing] makes the adapter answer nothing to a command.
  */
 class FakeElm(
@@ -27,6 +28,7 @@ class FakeElm(
     @Volatile var engineRunning: Boolean = false,
     private val freezeFrame: String? = null,
     private val vehicleInfo: Map<Int, String> = emptyMap(),
+    private val selfTests: Map<Int, String> = emptyMap(),
     private val gearboxServices: Map<String, String> = emptyMap(),
     @Volatile var gearboxSilent: Boolean = false,
     @Volatile var failing: (String) -> Boolean = { false },
@@ -89,6 +91,7 @@ class FakeElm(
         command == "0A" -> "4A00"
         command == "020200" -> if (cleared) "4202000000" else freezeFrame?.let { "420200$it" } ?: "NO DATA"
         command.startsWith("02") -> values[command.substring(2, 4).toInt(16)]?.let { "42${command.substring(2, 4)}00$it" } ?: "NO DATA"
+        command.startsWith("06") -> selfTest(command.drop(2).toInt(16)) ?: "NO DATA"
         command.startsWith("09") -> vehicleInfo[command.drop(2).toInt(16)]?.let { text ->
             isoTp("49${command.drop(2)}01" + text.toByteArray(Charsets.US_ASCII).joinToString("") { "%02X".format(it) })
         } ?: "NO DATA"
@@ -114,11 +117,16 @@ class FakeElm(
         return if (bytes <= 7) payload else isoTp(payload)
     }
 
+    private fun selfTest(id: Int): String? {
+        if (id % 0x20 == 0) return if (selfTests.isEmpty()) null else bitmap(id, selfTests.keys)?.let { "46%02X".format(id) + it }
+        return selfTests[id]?.let { if (it.startsWith("!")) it.drop(1) else isoTp("46$it") }
+    }
+
     private fun value(pid: Int): String? = if (pid % 0x20 == 0) bitmap(pid) else values[pid]
 
-    /** "Supported PIDs" reply: the PIDs in [values] plus the next range when it has any. */
-    private fun bitmap(base: Int): String? {
-        val supported = values.keys + listOf(0x20, 0x40, 0x60, 0x80, 0xA0).filter { range -> values.keys.any { it > range } }
+    /** "Supported PIDs" reply: the [ids] plus the next range when it has any. */
+    private fun bitmap(base: Int, ids: Set<Int> = values.keys): String? {
+        val supported = ids + (0x20..0xE0 step 0x20).filter { range -> ids.any { it > range } }
         val inRange = supported.filter { it in base + 1..base + 0x20 }
         if (base != 0 && inRange.isEmpty()) return null
         var bits = 0L
@@ -133,7 +141,7 @@ class FakeElm(
             frames += rest.take(14).padEnd(14, '0')
             rest = rest.drop(14)
         }
-        return "%03X".format(payload.length / 2) + frames.mapIndexed { i, frame -> "\r${i % 16}:$frame" }.joinToString("")
+        return "%03X".format(payload.length / 2) + frames.mapIndexed { i, frame -> "\r%X:$frame".format(i % 16) }.joinToString("")
     }
 
     companion object {

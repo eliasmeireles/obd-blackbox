@@ -66,7 +66,20 @@ data class DiagnosticSnapshot(
     /** Self-tests of the current driving cycle; here `available` means enabled in this cycle. */
     val cycleMonitors: List<Monitor> = emptyList(),
     val otherEcus: List<OtherEcu> = emptyList(),
+    /** Mode 06 of the engine, sorted by [TestResult.order]: null when not read, empty when the car does not report it. */
+    val testResults: List<TestResult>? = null,
+    /** Results left out by [fitting]. */
+    val testResultsOmitted: Int = 0,
 ) {
+    /** Leaves out the least telling self-test results until the JSON has at most [maxBytes]. Nothing else is dropped. */
+    fun fitting(maxBytes: Int): DiagnosticSnapshot {
+        var fitted = this
+        while (!fitted.testResults.isNullOrEmpty() && fitted.toJson().toString().toByteArray().size > maxBytes) {
+            fitted = fitted.copy(testResults = fitted.testResults?.dropLast(1), testResultsOmitted = fitted.testResultsOmitted + 1)
+        }
+        return fitted
+    }
+
     fun toJson(): JSONObject = JSONObject()
         .put("t", t)
         .put("reason", reason)
@@ -92,6 +105,8 @@ data class DiagnosticSnapshot(
         )
         .putOpt("freeze_frame", freezeFrame?.let { JSONObject().putOpt("dtc", it.dtc).put("values", JSONObject(it.values)) })
         .putOpt("other_ecus", otherEcus.ifEmpty { null }?.let { ecus -> JSONArray(ecus.map { it.toJson() }) })
+        .putOpt("test_results", testResults?.let { results -> JSONArray(results.map { it.toJson() }) })
+        .putOpt("test_results_omitted", testResultsOmitted.takeIf { it > 0 })
 
     private fun monitorsJson(monitors: List<Monitor>) =
         JSONArray(monitors.map { JSONObject().put("name", it.name).put("available", it.available).put("complete", it.complete) })

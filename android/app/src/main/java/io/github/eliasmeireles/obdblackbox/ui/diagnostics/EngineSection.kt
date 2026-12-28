@@ -71,6 +71,7 @@ internal fun LazyListScope.engineSection(engine: EngineDiagnostics, connected: B
     snapshot.cycleMonitors.forEach { monitor ->
         item { ValueRow(DiagnosticLabels.name(monitor.name), when { !monitor.available -> text(R.string.msg_nao_roda_neste_ciclo); monitor.complete -> text(R.string.msg_concluido); else -> text(R.string.msg_pendente) }, "") }
     }
+    testResultRows(snapshot)
     item { SectionTitle(text(R.string.msg_identificacao)) }
     mapOf(text(R.string.msg_vin) to snapshot.vin, text(R.string.msg_calibracao) to snapshot.calibrationId, text(R.string.msg_nome_da_central) to snapshot.ecuName,
         text(R.string.msg_endereco_da_central) to snapshot.ecuId, text(R.string.msg_protocolo_obd) to snapshot.protocol, text(R.string.msg_adaptador) to snapshot.adapter).forEach { (label, value) ->
