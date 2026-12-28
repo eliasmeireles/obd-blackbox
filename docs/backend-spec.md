@@ -80,6 +80,8 @@ Known keys map to typed columns. Unknown keys with finite numeric values go to t
 (future signals, e.g. from CAN reverse engineering). Non-finite numbers (NaN, ±Inf) are rejected.
 
 Alert ids (strings): `LOW_VOLTAGE, OVERHEAT, IDLE_DROP, NO_THROTTLE_RESPONSE, LEAN_MIXTURE, RICH_MIXTURE`.
+Any other id matching `[A-Z][A-Z0-9_]{0,63}` is stored too, so the app may be newer than the server; anything else is
+rejected.
 
 ## Database schema
 
@@ -148,7 +150,9 @@ Migrations are embedded (`embed.FS`), applied at start-up in order, each in a tr
    Inserts with `ON CONFLICT (session_id, t) DO NOTHING` (the app retries batches from an offline queue, so
    duplicates are normal), inserts events, updates `last_sample_at` (max) and `sample_count`, all in one
    transaction. → 200 `{"accepted":n,"duplicates":d}`. 404 if the session does not exist (the app must PUT it
-   first). 400 with the offending index for invalid samples (t ≤ 0, non-finite value, > 1000 samples).
+   first). 400 with the offending index for invalid samples (t ≤ 0, non-finite value, malformed alert id,
+   > 1000 samples); nothing in the batch is stored. On 400 or 413 the app halves the batch until the bad sample is
+   alone and drops only it.
    After commit, batches of at most 10 samples publish every sample in ascending `t` order to the live hub.
    Larger batches (offline backlog) publish only the newest sample. Source tagging is preserved; retries may
    publish duplicates to live subscribers even though duplicate rows are ignored in storage.
@@ -205,7 +209,8 @@ Each entry has this format (the optional `session_id` may also be null):
 
 A batch must contain 1–1000 entries. IDs must be UUIDs, `t` positive Unix milliseconds,
 `level` one of `debug`, `info`, `warn`, `error`, and `tag` 1–32 characters matching `[a-z0-9_-]`.
-`message` is required and truncated to 4000 Unicode characters. Invalid entries return 400 before any insertion.
+`message` is required and truncated to 4000 Unicode characters. Invalid entries return 400 before any insertion;
+the app isolates the bad entry as it does with samples.
 The server takes `device` from the authenticated identity name, never from the body or API key value.
 Migration `0002_app_logs.sql` stores logs in `app_logs`, with UUID primary key, device, logging timestamp,
 level, tag, message, nullable session UUID and server receipt timestamp. Session IDs have no foreign key,
@@ -304,7 +309,8 @@ Multi-stage `Dockerfile`: `golang:1.27.3-alpine` builder (`CGO_ENABLED=0`, `-tri
 Migration `0003_diagnostics.sql` adds `diagnostics(session_id UUID NOT NULL REFERENCES sessions(id)
 ON DELETE CASCADE, t TIMESTAMPTZ NOT NULL, data JSONB NOT NULL, PRIMARY KEY(session_id,t))` and an index on
 `t DESC`. Each snapshot is a JSON object with a positive `t` (epoch ms) and a required `reason`:
-`connect`, `manual`, `before_clear` or `after_clear`. The whole snapshot must be at most 64 KiB.
+`connect`, `manual`, `before_clear` or `after_clear`; any other reason matching `[a-z][a-z0-9_]{0,63}` is kept.
+The whole snapshot must be at most 64 KiB.
 Every other field may be missing or null. Future fields are kept; the ECU does not need to support every
 PID. The JSON is stored as is in JSONB (unknown fields are not dropped).
 

@@ -6,10 +6,13 @@ import io.github.eliasmeireles.obdblackbox.domain.Signal
 import io.github.eliasmeireles.obdblackbox.domain.VehicleSnapshot
 import io.github.eliasmeireles.obdblackbox.domain.format.formatPt
 
-/** Learns where this car's pedal rests from the samples, so use one instance per session. */
+/** Keeps state between samples (pedal rest position, how long a limit is exceeded), so use one instance per session. */
 class AlertRules(private val limits: AlertThresholds = AlertThresholds()) {
     // shortcut: one wrong low reading lowers the rest for the whole session, filter it if real recordings show any
     private val releasedPct = mutableMapOf<Signal, Double>()
+    private val lowVoltage = SustainedCondition(limits.holdMs, limits.maxGapMs)
+    private val leanMixture = SustainedCondition(limits.holdMs, limits.maxGapMs)
+    private val richMixture = SustainedCondition(limits.holdMs, limits.maxGapMs)
 
     fun evaluate(snapshot: VehicleSnapshot): List<Alert> {
         learnReleasedPosition(snapshot)
@@ -31,8 +34,13 @@ class AlertRules(private val limits: AlertThresholds = AlertThresholds()) {
     }
 
     private fun lowVoltage(s: VehicleSnapshot): Alert? {
-        val volts = s[Signal.MODULE_VOLTAGE] ?: return null
-        if (!s.isEngineRunning() || volts >= limits.minRunningVoltage) return null
+        val volts = s[Signal.MODULE_VOLTAGE].takeIf { s.isEngineRunning() }
+        val low = lowVoltage.update(
+            s.timestampMs,
+            exceeded = volts != null && volts < limits.minRunningVoltage,
+            recovered = volts == null || volts >= limits.recoveredVoltage,
+        )
+        if (volts == null || !low) return null
         return Alert(AlertId.LOW_VOLTAGE, Severity.WARNING, text(R.string.msg_tensao_baixa_com_motor_ligado_value_v, (volts.formatPt(1)).toString()))
     }
 
@@ -60,15 +68,31 @@ class AlertRules(private val limits: AlertThresholds = AlertThresholds()) {
     }
 
     private fun mixture(s: VehicleSnapshot): Alert? {
-        val trim = s[Signal.SHORT_FUEL_TRIM] ?: return null
-        if (!s.isEngineRunning()) return null
+        val trim = totalFuelTrim(s)
+        val lean = leanMixture.exceeds(s.timestampMs, trim)
+        val rich = richMixture.exceeds(s.timestampMs, trim?.unaryMinus())
         return when {
-            trim > limits.maxFuelTrimPct ->
+            trim == null -> null
+            lean ->
                 Alert(AlertId.LEAN_MIXTURE, Severity.WARNING, text(R.string.msg_mistura_pobre_correcao_value, (trim.formatPt(0)).toString()))
-            trim < -limits.maxFuelTrimPct ->
+            rich ->
                 Alert(AlertId.RICH_MIXTURE, Severity.WARNING, text(R.string.msg_mistura_rica_correcao_value, (trim.formatPt(0)).toString()))
             else -> null
         }
+    }
+
+    private fun SustainedCondition.exceeds(at: Long, trim: Double?) = update(
+        at,
+        exceeded = trim != null && trim > limits.maxFuelTrimPct,
+        recovered = trim == null || trim < limits.recoveredFuelTrimPct,
+    )
+
+    /** Null while the trim says nothing about the mixture: engine off or still cold, or no trim reading. */
+    private fun totalFuelTrim(s: VehicleSnapshot): Double? {
+        val coolant = s[Signal.COOLANT_TEMP]
+        if (!s.isEngineRunning() || (coolant != null && coolant < limits.warmCoolantC)) return null
+        val trims = listOfNotNull(s[Signal.SHORT_FUEL_TRIM], s[Signal.LONG_FUEL_TRIM])
+        return if (trims.isEmpty()) null else trims.sum()
     }
 
     private fun isStopped(s: VehicleSnapshot) = (s[Signal.SPEED] ?: 0.0) < limits.stoppedSpeedKmh

@@ -9,6 +9,7 @@
     <string name="msg_a_ponte_encerrou_a_conexao">"a ponte encerrou a conexão"</string>
     <string name="msg_diagnostico_lido">"diagnóstico lido"</string>
     <string name="msg_codigos_apagados_a_central_confirmou">"códigos apagados; a central confirmou"</string>
+    <string name="msg_codigos_apagados_mas_a_leitura_depois_nao_foi_guardada">"códigos apagados, mas não foi possível guardar a leitura feita depois"</string>
     <string name="msg_tempo_esgotado">"tempo esgotado"</string>
     <string name="msg_bluetooth_classico">"Bluetooth clássico"</string>
     <string name="msg_bluetooth_ble">"Bluetooth BLE"</string>
@@ -120,8 +121,8 @@
     <string name="msg_motor_quente_value_c">"Motor quente: %1$s °C"</string>
     <string name="msg_marcha_lenta_caindo_value_rpm">"Marcha lenta caindo: %1$s rpm"</string>
     <string name="msg_acelerador_sem_resposta_pedal_value_value_rpm">"Acelerador sem resposta: pedal %1$s%%, %2$s rpm"</string>
-    <string name="msg_mistura_pobre_correcao_value">"Mistura pobre: correção +%1$s%%"</string>
-    <string name="msg_mistura_rica_correcao_value">"Mistura rica: correção %1$s%%"</string>
+    <string name="msg_mistura_pobre_correcao_value">"Mistura pobre: correção total +%1$s%%"</string>
+    <string name="msg_mistura_rica_correcao_value">"Mistura rica: correção total %1$s%%"</string>
     <string name="msg_gasolina">"Gasolina"</string>
     <string name="msg_etanol">"Etanol"</string>
     <string name="msg_flex">"Flex"</string>

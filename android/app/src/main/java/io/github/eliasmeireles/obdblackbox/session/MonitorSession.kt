@@ -77,7 +77,8 @@ class MonitorSession(
         val newTrip = now - lastActivityAt > TRIP_GAP_MS
         lastActivityAt = now
         if (recorder == null || recorderKind != kind || newTrip) {
-            recorder?.close()
+            // Forgotten first: if the next one cannot be opened (full phone), a later reading tries again.
+            recorder.also { recorder = null }?.close()
             stallDetector = StallDetector()
             recording = SessionInfo(newId(), kind, now, vehicle.name.ifBlank { text(R.string.my_car) })
             recorder = recorders.create(recording!!).also { opened ->
@@ -88,12 +89,21 @@ class MonitorSession(
         return recording!!
     }
 
+    /** Stores a diagnostic reading in the current recording; throws when it could not be stored. */
+    @Synchronized
+    fun recordDiagnostic(json: String) {
+        recordingSession()
+        recorder!!.recordDiagnostic(json)
+    }
+
     @Synchronized
     private fun closeRecording() {
-        recorder?.close()
+        // Forgotten first: a close that fails is not tried again when the reading job ends.
+        val open = recorder
         recorder = null
         recording = null
         recorderKind = null
+        open?.close()
     }
 
     /**
@@ -141,7 +151,8 @@ class MonitorSession(
         job?.cancel()
         realFuelRange.flush()
         job = null
-        closeRecording()
+        // On a full phone the last rows cannot be written; stopping must still go on.
+        runCatching { closeRecording() }
         _state.update { it.copy(recordingName = null) }
     }
 

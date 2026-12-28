@@ -45,7 +45,7 @@ func TestDiagnosticHTTP(t *testing.T) {
 		{`{"t":1,"reason":"manual","vin":null}`, nil, 200},
 		{`{"t":1,"reason":"manual"}`, telemetry.ErrNotFound, 404},
 		{`{"t":1,"reason":"manual"}`, errors.New("private"), 500},
-		{`{}`, nil, 400}, {`null`, nil, 400}, {`[]`, nil, 400}, {`{"t":1,"reason":"bad"}`, nil, 400}, {`{"t":1,"reason":"connect"} {}`, nil, 400},
+		{`{}`, nil, 400}, {`null`, nil, 400}, {`[]`, nil, 400}, {`{"t":1,"reason":"bad reason"}`, nil, 400}, {`{"t":1,"reason":"future_reason"}`, nil, 200}, {`{"t":1,"reason":"connect"} {}`, nil, 400},
 		{`{"t":1,"reason":"connect","padding":"` + strings.Repeat("x", telemetry.MaxDiagnosticsBody) + `"}`, nil, 400},
 	} {
 		t.Run("given a snapshot then HTTP maps validation and persistence results", func(t *testing.T) {

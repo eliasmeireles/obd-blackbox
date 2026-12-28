@@ -5,6 +5,9 @@ import io.github.eliasmeireles.obdblackbox.domain.Signal
 import io.github.eliasmeireles.obdblackbox.domain.obd.Pid
 import java.io.IOException
 import java.util.concurrent.LinkedBlockingQueue
+import kotlin.concurrent.thread
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
@@ -58,6 +61,20 @@ class BridgeSourceTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
         val source = BridgeSource(transport, retryDelayMs = 10, ioDispatcher = Dispatchers.IO)
         withTimeout(5_000) { source.snapshots().first() }
         assertEquals(2, attempts)
+    }
+
+    /** Every coroutine starts late, as on a busy phone: the reader is cancelled before anything it launched has run. */
+    private object LateDispatcher : CoroutineDispatcher() {
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            thread(isDaemon = true) { Thread.sleep(200); block.run() }
+        }
+    }
+
+    @Test(timeout = 10_000) fun `cancelling right after connecting still closes the link`() {
+        runBlocking {
+            val source = BridgeSource({ ScriptedConnection(script) }, ioDispatcher = LateDispatcher)
+            source.snapshots().first()
+        }
     }
 
     @Test fun `trouble codes cannot be requested without a connection`() {

@@ -27,7 +27,8 @@ recording what happened right before and after an event, not only on showing gau
   The 2 minutes before and after every event are saved to the gallery (`Movies/OBD Black Box`). Recordings never
   leave the phone; you decide what to share.
 - Diagnostics: stored, pending and permanent trouble codes with descriptions, freeze frame, readiness monitors and
-  vehicle identification. Clearing codes asks for confirmation and saves a reading before and after.
+  vehicle identification. Every reading is kept in a file next to the trip's CSV. Clearing codes asks for
+  confirmation and saves a reading before and after; if the first one cannot be saved, nothing is cleared.
 - Runs in the background: after 5 minutes without the car it lets the phone sleep and looks for the car every 5 minutes
   (Android may delay it a little), or at once when you open the app, plug in the charger or another Bluetooth device
   connects. **Stop** in the notification or in the menu ends the monitoring; opening the app turns it back on.
@@ -111,7 +112,7 @@ never mixed with real readings, in the app and on the server.
 
 ## Privacy
 
-Everything stays on the phone unless you build the app with a server address. In that case it sends the readings,
+Everything stays on the phone (diagnostics files include the VIN, if the car reports it) unless you build the app with a server address. In that case it sends the readings,
 events, diagnostics (including the VIN, if the car reports it) and app logs to **your** server, authenticated with
 the key you configured. Videos are never uploaded.
 
