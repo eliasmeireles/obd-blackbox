@@ -99,4 +99,40 @@ class StallDetectorTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
         detector.onSnapshot(sample(1000, 750.0, 12.62, 11.0))
         assertEquals(EngineStop.STALL, detector.onSnapshot(sample(1500, 0.0, 12.62, 17.3)))
     }
+
+    /** Engine idling until t = 500 ms, then no rpm at all until it comes back at zero [gapMs] later. */
+    private fun stopAfterGap(gapMs: Long): EngineStop? {
+        val detector = StallDetector()
+        detector.onSnapshot(sample(0, 900.0, 13.62, 16.1))
+        detector.onSnapshot(sample(500, 900.0, 13.62, 16.1))
+        return detector.onSnapshot(sample(500 + gapMs, 0.0, 12.31, 17.3))
+    }
+
+    @Test fun `engine found stopped after a long gap was not seen stopping`() {
+        assertEquals(null, stopAfterGap(10_001))
+        assertEquals(null, stopAfterGap(3_600_000))
+    }
+
+    @Test fun `a gap of a few seconds still counts as a stall`() {
+        assertEquals(EngineStop.STALL, stopAfterGap(3_000))
+        assertEquals(EngineStop.STALL, stopAfterGap(10_000))
+    }
+
+    @Test fun `samples without rpm do not shorten the gap`() {
+        val detector = StallDetector()
+        detector.onSnapshot(sample(0, 900.0, 13.62, 16.1))
+        for (at in 1_000L..12_000L step 1_000) detector.onSnapshot(snapshot(Signal.MODULE_VOLTAGE to 12.3, at = at))
+        assertEquals(null, detector.onSnapshot(sample(12_500, 0.0, 12.31, 17.3)))
+    }
+
+    @Test fun `a stall seen after the engine is back from a gap is still detected`() {
+        val detector = StallDetector()
+        val samples = listOf(
+            sample(0, 900.0, 13.62, 16.1),
+            sample(60_000, 0.0, 12.31, 17.3),
+            sample(61_000, 900.0, 13.62, 16.1),
+            sample(61_500, 0.0, 12.62, 17.3),
+        )
+        assertEquals(listOf(null, null, null, EngineStop.STALL), samples.map { detector.onSnapshot(it) })
+    }
 }

@@ -156,6 +156,23 @@ class MonitorSessionTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
         session.stop()
     }
 
+    @Test fun `engine found stopped after losing the adapter records no event`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val source = FakeSource()
+        val recorder = MemoryRecorder()
+        val events = mutableListOf<RecordedEvent>()
+        val session = MonitorSession(source, RecorderFactory { recorder }, TestScope(dispatcher), ioDispatcher = dispatcher, onEvent = { events += it })
+
+        session.start()
+        source.channel.send(running(0))
+        source.channel.send(dead(600_000))
+        advanceUntilIdle()
+
+        assertEquals(listOf(null, null), recorder.rows.map { it.event })
+        assertEquals(emptyList<RecordedEvent>(), events)
+        session.stop()
+    }
+
     @Test fun `profile reaches the recording identity fuel estimate and tank calculation`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val profile = io.github.eliasmeireles.obdblackbox.domain.vehicle.VehicleProfile("Example car", 80.0, 3.2)
