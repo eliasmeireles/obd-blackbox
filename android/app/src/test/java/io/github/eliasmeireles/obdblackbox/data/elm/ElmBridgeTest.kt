@@ -82,4 +82,37 @@ class ElmBridgeTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
         assertEquals(emptyList<String>(), source.dtcs.value!!.pending)
         job.cancel()
     }
+
+    @Test fun `pids above 60 are discovered and only supported ones are asked`() = runBlocking {
+        val fake = FakeElm(values = FakeElm.DEFAULT_VALUES + mapOf(0x03 to "0200", 0x5E to "0100", 0xA6 to "0012D687"))
+        val source = BridgeSource({ ElmBridge(fake, ecuRetryMs = 10).start() }, periodMs = 100, retryDelayMs = 10, ioDispatcher = Dispatchers.IO)
+        val last = withTimeout(20_000) { source.snapshots().filter { it[Signal.ODOMETER] != null && it[Signal.FUEL_RATE] != null }.first() }
+        assertEquals(123456.7, last[Signal.ODOMETER]!!, 0.001)
+        assertEquals(12.8, last[Signal.FUEL_RATE]!!, 0.001)
+        assertEquals(true, fake.received.containsAll(listOf("0120", "0140", "0160", "0180", "01A0")))
+        val asked = fake.received.filter { it.startsWith("01") && it.length > 5 }.flatMap { it.drop(2).chunked(2) }.filter { it.length == 2 }.toSet()
+        assertEquals(emptySet<String>(), asked - setOf("05", "0B", "0C", "0D", "11", "42", "03", "5E", "A6"))
+    }
+
+    @Test fun `ranges the ecu does not announce are not asked`() {
+        val fake = FakeElm()
+        Elm327(fake).apply { initialize() }.connectEcu()
+        assertEquals(true, "0140" in fake.received)
+        assertFalse("0160" in fake.received)
+    }
+
+    @Test fun `fast pids are read every cycle with two requests at most`() = runBlocking {
+        val everything = Pid.entries.associate { it.code to "10".repeat(it.dataBytes) }
+        val fake = FakeElm(values = everything)
+        val source = BridgeSource({ ElmBridge(fake, ecuRetryMs = 10).start() }, periodMs = 100, retryDelayMs = 10, ioDispatcher = Dispatchers.IO)
+        val snapshots = withTimeout(30_000) { source.snapshots().take(25).toList() }
+        val fast = ElmBridge.FAST_PIDS.joinToString("") { "%02X".format(it) }.chunked(2).toSet()
+        val requests = fake.received.drop(fake.received.indexOfFirst { it.length >= 14 && it.drop(2).chunked(2).toSet() == fast })
+            .filter { it.startsWith("01") }.map { it.drop(2).chunked(2).filter { pid -> pid.length == 2 }.toSet() }
+        requests.chunked(2).filter { it.size == 2 }.forEach { (first, second) ->
+            assertEquals(fast, first)
+            assertEquals(emptySet<String>(), second intersect fast)
+        }
+        assertEquals(Signal.entries.toSet(), snapshots.last().values.keys)
+    }
 }
