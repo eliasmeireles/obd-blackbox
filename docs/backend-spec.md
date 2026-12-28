@@ -76,6 +76,18 @@ Sample values use the same keys as the app CSV columns. Typed signals:
 `speed_kmh, rpm, coolant_c, load_pct, timing_deg, pedal_pct, throttle_pct, cmd_throttle_pct, map_kpa, intake_c,
 stft_pct, ltft_pct, o2_b1s1_v, voltage_v, fuel_level_pct, fuel_rate_lph_est`
 
+The app also sends, when the car reports them: `o2_b1s2_v, fuel_system, cmd_lambda, run_time_s, abs_load_pct, oil_c,
+pedal_e_pct, relative_throttle_pct, throttle_b_pct, baro_kpa, maf_gs, ambient_c, fuel_rate_lph, fuel_type, ethanol_pct,
+odometer_km`, plus the estimates `fuel_liters_est` and `fuel_range_km_est`. They live in `extra`.
+
+`fuel_system` and `fuel_type` carry the numeric code of SAE J1979 (PIDs 03, bank 1, and 51). The dashboard shows their
+meaning and both CSV files have its name (`closed_loop`, `ethanol`); a code outside the tables stays a number. Code 4 of
+`fuel_system` (`open_loop_load`) means high load or fuel cut: the standard does not tell them apart.
+
+Slow signals are read in turns and repeated in the samples between two readings (up to a few seconds, or 30 s for
+`baro_kpa`, `ambient_c`, `oil_c`, `fuel_type`, `ethanol_pct` and `odometer_km`), so two sensors of the same part are not
+read at the same instant.
+
 Known keys map to typed columns. Unknown keys with finite numeric values go to the `extra` JSONB column
 (future signals, e.g. from CAN reverse engineering). Non-finite numbers (NaN, ±Inf) are rejected.
 
@@ -174,7 +186,7 @@ Migrations are embedded (`embed.FS`), applied at start-up in order, each in a tr
    `timestamp,epoch_ms,speed_kmh,rpm,coolant_c,load_pct,timing_deg,pedal_pct,throttle_pct,cmd_throttle_pct,map_kpa,intake_c,stft_pct,ltft_pct,o2_b1s1_v,voltage_v,fuel_level_pct,fuel_rate_lph_est,alerts,event`
    (`timestamp` ISO-8601 with offset in `DISPLAY_TIMEZONE`, dot decimals, empty cell for null, alerts joined by
    `|`). Signals stored in `extra` (e.g. `o2_b1s2_v`, `fuel_liters_est`, `fuel_range_km_est`) follow `event`, one
-   column per name found in the session, in alphabetical order; a session without them has only the fixed columns.
+   column per name found in the session, in alphabetical order, with coded signals by name; a session without them has only the fixed columns.
    The app's own CSV places its columns in a different order, so read both files by column name.
    `Content-Disposition: attachment; filename="obd-ii-<session id>.csv"`.
 10. `GET /api/v1/live?source=obd|sim&device=phone` — `{"session_id":"…","device":"phone","source":"obd","sample":{...},"session":{...}}`
@@ -325,7 +337,8 @@ PID. The JSON is stored as is in JSONB (unknown fields are not dropped).
 `monitors[].name`: `misfire`, `fuel_system`, `components`, `catalyst`, `heated_catalyst`, `evap`,
 `secondary_air`, `ac_refrigerant`, `o2_sensor`, `o2_heater`, `egr`. `available` and `complete` tell whether
 the self-test is supported and finished. `fuel_system`: `open_loop_cold`, `closed_loop`, `open_loop_load`,
-`open_loop_fault` or `closed_loop_fault`.
+`open_loop_fault`, `closed_loop_fault` or `engine_off`. `cycle_monitors` has the same format for the current driving cycle
+(PID 41); there `available` means that the self-test is enabled in this cycle.
 
 `values` and `freeze_frame.values` use the sample signal names, plus `run_time_s`,
 `distance_mil_km`, `distance_since_clear_km`, `warmups_since_clear`, `baro_kpa`, `o2_b1s2_v`,

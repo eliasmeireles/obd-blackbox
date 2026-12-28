@@ -111,7 +111,7 @@ class FakeElm(
 
     /** "Supported PIDs" reply: the PIDs in [values] plus the next range when it has any. */
     private fun bitmap(base: Int): String? {
-        val supported = values.keys + listOf(0x20, 0x40, 0x60).filter { range -> values.keys.any { it > range } }
+        val supported = values.keys + listOf(0x20, 0x40, 0x60, 0x80, 0xA0).filter { range -> values.keys.any { it > range } }
         val inRange = supported.filter { it in base + 1..base + 0x20 }
         if (base != 0 && inRange.isEmpty()) return null
         var bits = 0L

@@ -199,7 +199,7 @@ class Elm327(
     }
 
     /** One CAN frame carries at most 7 payload bytes: `41` plus each PID and its data. */
-    private fun singleFrame(pids: List<Int>): Boolean =
+    fun singleFrame(pids: List<Int>): Boolean =
         1 + pids.sumOf { 1 + (ElmResponse.dataLength(it) ?: return false) } <= SINGLE_FRAME_BYTES
 
     /** Drops bytes left over from an earlier reply (late answers after a timeout). */
@@ -214,7 +214,7 @@ class Elm327(
 
     companion object {
         const val MAX_PIDS_PER_REQUEST = 6
-        private const val LAST_RANGE = 0x40
+        private const val LAST_RANGE = 0xA0
         private const val SINGLE_FRAME_BYTES = 7
         private const val RESET_TIMEOUT_MS = 5_000L
         private const val RESET_SETTLE_MS = 300L

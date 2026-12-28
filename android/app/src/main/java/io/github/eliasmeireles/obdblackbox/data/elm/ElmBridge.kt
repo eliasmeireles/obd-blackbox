@@ -43,7 +43,6 @@ class ElmBridge(
     private var supported: Set<Int>? = null
     private var adapter: String? = null
     private var multiPid: Boolean? = null
-    private var slowCursor = 0
     private var seq = 0L
     private var emptyCycles = 0
     private var lastAnswerMs = 0L
@@ -52,7 +51,7 @@ class ElmBridge(
     private var rx = 0L
     private var tx = 0L
     private var errors = 0L
-    private val slowCache = mutableMapOf<Int, Pair<IntArray, Long>>()
+    private val slowPids = SlowRotation(elm::singleFrame)
     private val window = Window()
 
     /** Counters for the periodic summary line, reset every [SUMMARY_EVERY_MS]. */
@@ -156,22 +155,17 @@ class ElmBridge(
         val read = mutableMapOf<Int, IntArray>()
         fast.chunked(Elm327.MAX_PIDS_PER_REQUEST).forEach { read += group(it) }
         if (includeSlow && slow.isNotEmpty()) {
-            val count = if (multiPid == false) 1 else SLOW_PER_CYCLE
-            val chunk = List(minOf(count, slow.size)) { slow[(slowCursor + it) % slow.size] }
-            slowCursor = (slowCursor + chunk.size) % slow.size
-            read += group(chunk)
+            read += group(slowPids.next(slow, if (multiPid == false) 1 else SLOW_PER_CYCLE, now))
         }
-        read.forEach { (pid, data) -> if (pid !in FAST_PIDS) slowCache[pid] = data to now }
-        val values = active.associateWith { pid ->
-            read[pid] ?: slowCache[pid]?.takeIf { now - it.second <= SLOW_STALE_MS }?.first
-        }
+        read.forEach { (pid, data) -> if (pid !in FAST_PIDS) slowPids.store(pid, data, now) }
+        val values = active.associateWith { pid -> read[pid] ?: slowPids.value(pid, now) }
         output.offer(sampleLine(started = now, values))
         window.cycles++
         if (read.isEmpty()) {
             if (++emptyCycles >= EMPTY_CYCLES_LIMIT) {
                 trace.log("! the ECU stopped answering; searching again")
                 supported = null
-                slowCache.clear()
+                slowPids.clear()
                 status(force = true)
             }
         } else {
@@ -293,7 +287,7 @@ class ElmBridge(
             return
         }
         val refusal = runCatching { elm.clearDtcs() }.getOrElse { text(R.string.msg_a_central_nao_respondeu_ao_pedido_de_apagar) }
-        slowCache.clear()
+        slowPids.clear()
         val after = readDiagnostics("after_clear")
         when {
             refusal != null -> err(BridgeProtocol.CLEAR_DTCS, refusal)
@@ -340,7 +334,6 @@ class ElmBridge(
         val FAST_PIDS = setOf(0x0C, 0x0D, 0x11, 0x49, 0x4C, 0x0B)
         private const val FAST_WHILE_READING_MS = 500L
         private const val SLOW_PER_CYCLE = 3
-        private const val SLOW_STALE_MS = 5_000L
         private const val EMPTY_CYCLES_LIMIT = 5
         private const val STATUS_EVERY_MS = 5_000L
         private const val SUMMARY_EVERY_MS = 60_000L

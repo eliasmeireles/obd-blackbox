@@ -1,6 +1,7 @@
 package io.github.eliasmeireles.obdblackbox.data.recording
 
 import io.github.eliasmeireles.obdblackbox.domain.Signal
+import io.github.eliasmeireles.obdblackbox.domain.SignalCodes
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -19,7 +20,7 @@ class CsvFormat(zone: ZoneId = ZoneId.systemDefault()) {
         val cells = buildList {
             add(timestamp.format(Instant.ofEpochMilli(s.timestampMs)))
             add(s.timestampMs.toString())
-            Signal.entries.forEach { add(number(s[it], it.decimals + 1)) }
+            Signal.entries.forEach { signal -> add(s[signal]?.let { SignalCodes.name(signal, it) } ?: number(s[signal], signal.decimals + 1)) }
             add(number(row.fuelRateLph, 2))
             add(number(row.fuelLitersEst, 2))
             add(number(row.fuelRangeKmEst, 1))

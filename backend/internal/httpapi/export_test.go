@@ -35,6 +35,10 @@ func TestExport(t *testing.T) {
 		require.Equal(t, "1969-12-31T21:00:01-03:00", row[0])
 		require.Empty(t, row[19])
 	})
+	t.Run("given coded signals then cells have the name and unknown codes stay numeric", func(t *testing.T) {
+		row := csvRow(telemetry.Sample{T: 1000, V: map[string]float64{"fuel_system": 2, "fuel_type": 99, "odometer_km": 123456.7}}, time.UTC, []string{"fuel_system", "fuel_type", "odometer_km"})
+		require.Equal(t, []string{"closed_loop", "99", "123456.7"}, row[20:])
+	})
 	t.Run("given unknown session then CSV returns JSON 404", func(t *testing.T) {
 		w := request(testRouter(&fakeService{err: telemetry.ErrNotFound}, telemetry.NewHub()), "GET", "/api/v1/sessions/"+testID+"/export.csv", "")
 		require.Equal(t, 404, w.Code)
