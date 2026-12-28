@@ -4,6 +4,7 @@ import { $, date, empty, eventName } from './format.js';
 import { describeDTC } from './dtc.js';
 import { signal, measured, valueText } from './values.js';
 import { deviceQuery } from './devices.js';
+import { testResultRow } from './selftests.js';
 const reasons = () => ({ connect: t('reason_connect'), manual: t('reason_manual'), before_clear: t('reason_before'), after_clear: t('reason_after'), event: t('reason_event') });
 const monitors = () => ({ misfire: t('monitor_misfire'), fuel_system: t('fuel_system'), components: t('monitor_components'), catalyst: t('monitor_catalyst'), heated_catalyst: t('monitor_heated_catalyst'), evap: t('monitor_evap'), secondary_air: t('monitor_air'), ac_refrigerant: t('monitor_ac'), o2_sensor: t('monitor_o2'), o2_heater: t('monitor_o2_heater'), egr: t('monitor_egr') });
 const fuelSystems = () => ({ engine_off: t('fuel_off'), open_loop_cold: t('fuel_cold'), closed_loop: t('fuel_closed'), open_loop_load: t('fuel_load'), open_loop_fault: t('fuel_fault'), closed_loop_fault: t('fuel_closed_fault') });
@@ -39,6 +40,18 @@ function ecuCard(ecu) {
   card.append(node('p', details.join(' · '), 'muted small'));
   return card;
 }
+// Missing in older readings and in those taken after an event or after clearing.
+function testResultsCard(data) {
+  if (!Array.isArray(data.test_results)) return [];
+  const rows = data.test_results.filter(Array.isArray).map(testResultRow), title = t('test_result_title');
+  const card = table(title, ['test', 'measured', 'accepted', 'margin', 'result'].map(column => t(`test_result_col_${column}`)), rows.map(row => row.cells));
+  card.classList.add('test-results');
+  if (rows.length) card.append(node('p', t('test_result_note'), 'muted small'));
+  else card.replaceChildren(node('h3', title), node('p', t('test_result_none'), 'muted'));
+  card.querySelectorAll('tbody tr').forEach((row, index) => row.lastChild.classList.add(`test-${rows[index].state}`));
+  if (data.test_results_omitted > 0) card.append(node('p', t('test_result_omitted', { n: valueText(data.test_results_omitted) }), 'muted small'));
+  return [card];
+}
 const valueRows = values => Object.entries(values || {}).map(([key, value]) => [signal(key)[0], measured(key, value)]);
 export function createCar() {
   let selectedSource = 'obd', generation = 0, snapshots = [], device = null, pending = false, active = false, revision = 0;
@@ -66,7 +79,7 @@ export function createCar() {
     const readiness = [table(t('readiness'), [t('monitor'), t('available_question'), t('complete_question')], monitorRows(data.monitors))];
     if (data.cycle_monitors?.length) readiness.push(table(t('cycle_readiness'), [t('monitor'), t('enabled_question'), t('complete_question')], monitorRows(data.cycle_monitors)));
     const identification = table(t('identification'), [t('field'), t('value')], [[t('vin'), data.vin], [t('calibration'), data.calibration_id], [t('ecu_name'), data.ecu_name], [t('ecu_id'), data.ecu_id], [t('protocol'), data.protocol], [t('adapter'), data.adapter], [t('supported_pids'), Array.isArray(data.supported_pids) ? data.supported_pids.join(', ') : data.supported_pids], [t('signal_fuel_system'), Object.hasOwn(fuelSystems(), data.fuel_system) ? fuelSystems()[data.fuel_system] : data.fuel_system]].map(([key, value]) => [key, valueText(value)]));
-    $('car-detail').replaceChildren(codes, ...others.map(ecuCard), freeze, ...readiness, identification, table(t('other_readings'), [t('signal'), t('value')], valueRows(data.values)));
+    $('car-detail').replaceChildren(codes, ...others.map(ecuCard), freeze, ...readiness, ...testResultsCard(data), identification, table(t('other_readings'), [t('signal'), t('value')], valueRows(data.values)));
     $('car-summary').hidden = false;
     for (const [index, button] of [...$('car-history').children].entries()) button.setAttribute('aria-pressed', String(snapshots[index] === entry));
   }
