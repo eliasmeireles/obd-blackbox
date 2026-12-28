@@ -88,6 +88,7 @@ fun MainScreen(
             MainMenu(tab, onScreen = { tab = it }, actions = actions, videoCount = videos.size)
         }
         AlertBanner(state.alerts)
+        state.recordingProblem?.let { RecordingProblemBanner(it) }
         if (tab != Tab.DASHBOARD) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TabChip(text(R.string.msg_painel_298), selected = false) { tab = Tab.DASHBOARD }

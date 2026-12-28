@@ -18,6 +18,7 @@ interface UploadQueue {
 
     fun addSession(info: SessionInfo)
 
+    /** Throws when the sample could not be stored. */
     fun enqueue(sessionId: String, timestampMs: Long, json: String)
 
     fun unregisteredSessions(): List<SessionInfo>
