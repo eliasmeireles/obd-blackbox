@@ -812,3 +812,17 @@ select {
     min-width:760px;
   }
 }
+.test-results {
+  grid-column:1 / -1;
+}
+.test-passed, .test-failed, .test-pending { font-weight:600; }
+.test-failed { color:var(--critical); }
+.test-pending { color:var(--muted); }
+/* Five columns do not fit a phone: each test becomes a small list with its labels. */
+@media (max-width:640px) {
+  .test-results thead { display:none; }
+  .test-results tr { display:block; padding:8px 0; border-bottom:1px solid var(--line); }
+  .test-results td { display:flex; justify-content:space-between; gap:12px; padding:3px 8px; border:0; text-align:right; }
+  .test-results td:first-child { text-align:left; font-weight:600; }
+  .test-results td:not(:first-child)::before { content:attr(data-label); color:var(--muted); font-weight:400; }
+}

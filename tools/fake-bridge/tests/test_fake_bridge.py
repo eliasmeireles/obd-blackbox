@@ -83,6 +83,9 @@ class SessionTests(unittest.TestCase):
         self.assertIn("0C", snapshot["supported_pids"])
         self.assertNotIn("49", snapshot["supported_pids"])
         self.assertLess(len(line), 8192)
+        self.assertEqual({len(result) for result in snapshot["test_results"]}, {6})
+        event = Session(self.engine).handle("DIAG event", 0)[0]
+        self.assertNotIn("test_results", json.loads(event.removeprefix("DIAG ")))
 
     def test_sample_format_and_unsupported(self):
         session = Session(self.engine, {"49"})

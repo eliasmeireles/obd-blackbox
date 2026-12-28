@@ -96,7 +96,7 @@ class OtherEcusTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
             assertTrue(received.snapshot.otherEcus.isEmpty())
             assertFalse(received.json.contains("other_ecus"))
             assertEquals(listOf("ATCRA18DAF110"), fake.received.filter { it.startsWith("ATCRA") })
-            assertEquals(listOf("03", "07", "0A", "0100"), fake.received.filterNot { it.startsWith("AT") }.takeLast(4))
+            assertEquals(listOf("03", "07", "0A", "0100", "0600"), fake.received.filterNot { it.startsWith("AT") }.takeLast(5))
         } finally { bridge.close() }
     }
 

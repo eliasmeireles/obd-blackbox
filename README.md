@@ -32,6 +32,8 @@ recording what happened right before and after an event, not only on showing gau
   or another app open. The sound can be turned off in **Data** and adjusted in the Android settings.
 - Diagnostics: stored, pending and permanent trouble codes with descriptions, freeze frame, readiness monitors and
   vehicle identification. Other ECUs that answer OBD-II, such as the gearbox, have their codes read and shown apart.
+  For each self-test the car reports (oxygen sensors, catalyst, misfire and others), the measured value, the accepted
+  limits and how far it is from failing, which can show a worn part before the lamp turns on.
   Every reading is kept in a file next to the trip's CSV. Clearing codes asks for
   confirmation and saves a reading before and after; if the first one cannot be saved, nothing is cleared.
   About 10 seconds after the engine stalls or you mark an event, the app takes a reading by itself and links it to the

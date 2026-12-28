@@ -246,6 +246,15 @@ class ElmBridge(
         }
     }
 
+    /** Not read when the adapter may be showing another ECU. */
+    private fun readTestResults(): List<TestResult>? {
+        if (supported == null) return null
+        val started = clock()
+        val results = keepingFastPids { SelfTestReader(elm, trace).read() }
+        trace.log("self-test results took ${clock() - started} ms, ${results?.size ?: "not read"} tests")
+        return results
+    }
+
     /**
      * A full reading takes seconds. Without the fast PIDs in between, that stretch would be missing from the recording
      * and a key-off inside it would look like a stall.
@@ -282,8 +291,11 @@ class ElmBridge(
             // An ECU switched off halfway answers "NO DATA", the same as having no codes.
             check(elm.obd("0100").ok) { text(R.string.msg_sem_comunicacao_com_a_central) }
             val engineDone = clock()
-            val snapshot = engine.copy(otherEcus = keepingFastPids(::readOtherEcus))
-            trace.log("diagnostics took ${clock() - started} ms, ${clock() - engineDone} ms of it on ${snapshot.otherEcus.size} other ECUs")
+            val withOthers = engine.copy(otherEcus = keepingFastPids(::readOtherEcus))
+            trace.log("diagnostics took ${clock() - started} ms, ${clock() - engineDone} ms of it on ${withOthers.otherEcus.size} other ECUs")
+            // Last, because an adapter that hangs here must not cost the codes.
+            val snapshot = withOthers.copy(testResults = if (reason in WITH_TEST_RESULTS) readTestResults() else null)
+                .fitting(BridgeProtocol.MAX_DIAG_LINE_BYTES - "DIAG ".length)
             val json = snapshot.toJson().toString()
             if (reason == "before_clear") saveBeforeClear?.invoke(json)
             output.offer("DIAG $json")
@@ -354,6 +366,8 @@ class ElmBridge(
     companion object {
         /** Read every cycle: what changes fast and matters at the moment of a stall. */
         val FAST_PIDS = setOf(0x0C, 0x0D, 0x11, 0x49, 0x4C, 0x0B)
+        /** After an event speed matters more, and clearing has just erased the results. */
+        private val WITH_TEST_RESULTS = setOf("connect", "manual", "before_clear")
         private const val FAST_WHILE_READING_MS = 500L
         private const val SLOW_PER_CYCLE = 3
         private const val EMPTY_CYCLES_LIMIT = 5

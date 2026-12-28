@@ -26,6 +26,8 @@ data class ReceivedDiagnostic(val json: String, val snapshot: DiagnosticSnapshot
                 freezeFrame = frame?.let { FreezeFrame(it.text("dtc"), it.optJSONObject("values").numbers()) },
                 cycleMonitors = obj.optJSONArray("cycle_monitors").monitors(),
                 otherEcus = obj.optJSONArray("other_ecus").otherEcus(),
+                testResults = obj.optJSONArray("test_results")?.let { list -> List(list.length()) { TestResult.parse(list.optJSONArray(it)) }.filterNotNull() },
+                testResultsOmitted = obj.optInt("test_results_omitted"),
             ))
         }
     }

@@ -5,12 +5,15 @@ import io.github.eliasmeireles.obdblackbox.data.elm.ReceivedDiagnostic
 /** Parses bridge lines and formats app commands for TMB/1. Unknown or malformed lines become null. */
 object BridgeProtocol {
     const val VERSION = "tmb/1"
+
+    /** Longest `DIAG <json>` line, in UTF-8 bytes; a longer one is ignored. */
+    const val MAX_DIAG_LINE_BYTES = 8192
     private val HEX_BYTES = Regex("^([0-9A-Fa-f]{2})+$")
 
     fun parse(rawLine: String): BridgeMessage? {
         val line = rawLine.trimEnd('\r', '\n').trim()
         if (line.startsWith("DIAG ")) return runCatching {
-            require(line.toByteArray(Charsets.UTF_8).size <= 8192)
+            require(line.toByteArray(Charsets.UTF_8).size <= MAX_DIAG_LINE_BYTES)
             BridgeMessage.Diagnostics(ReceivedDiagnostic.parse(line.drop(5)))
         }.getOrNull()
         val parts = line.split(' ').filter { it.isNotEmpty() }
