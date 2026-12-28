@@ -352,7 +352,7 @@
     <string name="msg_nenhum">"nenhum"</string>
     <string name="msg_pendentes">"Pendentes"</string>
     <string name="msg_apagar_codigos_de_falha">"Apagar códigos de falha?"</string>
-    <string name="msg_apaga_os_codigos_e_a_foto_do_momento_da_falha_na_central_c">"Apaga os códigos e a foto do momento da falha na central. Com um servidor configurado no build, o app guarda o diagnóstico na fila antes de apagar, mesmo sem rede. "</string>
+    <string name="msg_apaga_os_codigos_e_a_foto_do_momento_da_falha_na_central_c">"O pedido vale para todas as centrais que atendem ao OBD-II, não só a do motor. Apaga os códigos e a foto do momento da falha. O app guarda antes o diagnóstico de todas as centrais que encontrou. "</string>
     <string name="msg_reinicia_os_autotestes_a_luz_da_injecao_apaga_e_volta_se_o">"Reinicia os autotestes. A luz da injeção apaga e volta se o defeito continuar. "</string>
     <string name="msg_precisa_da_ignicao_ligada_e_do_motor_desligado">"Precisa da ignição ligada e do motor desligado."</string>
     <string name="msg_apagar">"Apagar"</string>
@@ -389,6 +389,11 @@
     <string name="msg_arquivo">"Arquivo"</string>
     <string name="msg_eventos_marcados">"Eventos marcados"</string>
     <string name="msg_value_409">" %1$s"</string>
+    <string name="msg_outra_central_value">"Outra central (%1$s)"</string>
+    <string name="msg_pede_a_luz_da_injecao">"Pede a luz da injeção"</string>
+    <string name="msg_sim">"sim"</string>
+    <string name="msg_nao">"não"</string>
+    <string name="msg_nada_foi_apagado_a_central_value_nao_respondeu">"nada foi apagado: a central %1$s não respondeu, e os códigos dela se perderiam"</string>
     <string name="msg_central_do_motor">"Central do motor"</string>
     <string name="msg_diagnostico">"Diagnóstico"</string>
     <string name="msg_aguardando_leitura_da_central">"aguardando leitura da central"</string>

@@ -29,7 +29,8 @@ recording what happened right before and after an event, not only on showing gau
 - Critical alerts (engine overheating, idle dropping, no throttle response) sound and notify even with the screen off
   or another app open. The sound can be turned off in **Data** and adjusted in the Android settings.
 - Diagnostics: stored, pending and permanent trouble codes with descriptions, freeze frame, readiness monitors and
-  vehicle identification. Every reading is kept in a file next to the trip's CSV. Clearing codes asks for
+  vehicle identification. Other ECUs that answer OBD-II, such as the gearbox, have their codes read and shown apart.
+  Every reading is kept in a file next to the trip's CSV. Clearing codes asks for
   confirmation and saves a reading before and after; if the first one cannot be saved, nothing is cleared.
   About 10 seconds after the engine stalls or you mark an event, the app takes a reading by itself and links it to the
   event, without interrupting the recording.
@@ -104,7 +105,8 @@ never mixed with real readings, in the app and on the server.
 ## Safety
 
 - Mount the phone and set things up before driving. Do not operate the app while driving.
-- Clearing trouble codes turns the warning lamp off but does not fix anything, resets the readiness monitors (an
+- Clearing trouble codes reaches every ECU that answers OBD-II, not only the engine. It turns the warning lamp
+  off but does not fix anything, resets the readiness monitors (an
   inspection may fail until they complete again) and erases the freeze frame. The app saves a reading first, but
   write the codes down and talk to a mechanic.
 - Only standard OBD-II requests are sent (modes 01–0A). The app does not write to the ECU or change its settings.

@@ -43,6 +43,7 @@ class ElmBridge(
     private var supported: Set<Int>? = null
     private var adapter: String? = null
     private var multiPid: Boolean? = null
+    private var engineFilterLost = false
     private var seq = 0L
     private var emptyCycles = 0
     private var lastAnswerMs = 0L
@@ -230,6 +231,22 @@ class ElmBridge(
     }
 
     /**
+     * The other ECUs' codes, one by one. If the adapter ever fails to go back to the engine, the engine is searched
+     * again and the others are left alone until the next connection.
+     */
+    private fun readOtherEcus(): List<OtherEcu> = elm.otherEcus.map { ecu ->
+        val lost = OtherEcu(ecu, answered = false)
+        if (engineFilterLost) return@map lost
+        try {
+            ElmDiagnostics.readOther(elm, ecu)
+        } catch (_: EngineFilterLost) {
+            engineFilterLost = true
+            supported = null
+            lost
+        }
+    }
+
+    /**
      * A full reading takes seconds. Without the fast PIDs in between, that stretch would be missing from the recording
      * and a key-off inside it would look like a stall.
      */
@@ -242,8 +259,8 @@ class ElmBridge(
         }
     }
 
-    private fun fastPidsWhenDue() {
-        if (!streaming || supported == null || clock() - lastCycleMs < FAST_WHILE_READING_MS) return
+    private fun fastPidsWhenDue(now: Boolean) {
+        if (!streaming || supported == null || !now && clock() - lastCycleMs < FAST_WHILE_READING_MS) return
         // The cycle makes requests too, and they must not start another one.
         elm.beforeRequest = null
         try {
@@ -257,12 +274,16 @@ class ElmBridge(
     private fun readDiagnostics(reason: String): DiagnosticSnapshot? {
         if (supported == null) return null
         return runCatching {
+            val started = clock()
             check(elm.obd("0100").ok) { text(R.string.msg_sem_comunicacao_com_a_central) }
-            val snapshot = keepingFastPids { ElmDiagnostics.read(elm, supported.orEmpty(), adapter, reason, clock) }
+            val engine = keepingFastPids { ElmDiagnostics.read(elm, supported.orEmpty(), adapter, reason, clock) }
             // No status reply means that the ECU may have disappeared since connectEcu().
-            check(snapshot.stored != null && snapshot.pending != null) { text(R.string.msg_a_central_nao_respondeu_ao_diagnostico) }
+            check(engine.stored != null && engine.pending != null) { text(R.string.msg_a_central_nao_respondeu_ao_diagnostico) }
             // An ECU switched off halfway answers "NO DATA", the same as having no codes.
             check(elm.obd("0100").ok) { text(R.string.msg_sem_comunicacao_com_a_central) }
+            val engineDone = clock()
+            val snapshot = engine.copy(otherEcus = keepingFastPids(::readOtherEcus))
+            trace.log("diagnostics took ${clock() - started} ms, ${clock() - engineDone} ms of it on ${snapshot.otherEcus.size} other ECUs")
             val json = snapshot.toJson().toString()
             if (reason == "before_clear") saveBeforeClear?.invoke(json)
             output.offer("DIAG $json")
@@ -282,10 +303,11 @@ class ElmBridge(
     }
 
     private fun clearCodes() {
-        if (readDiagnostics("before_clear") == null) {
-            err(BridgeProtocol.CLEAR_DTCS, text(R.string.msg_nao_foi_possivel_guardar_o_diagnostico_antes_de_apagar))
-            return
-        }
+        val before = readDiagnostics("before_clear")
+            ?: return err(BridgeProtocol.CLEAR_DTCS, text(R.string.msg_nao_foi_possivel_guardar_o_diagnostico_antes_de_apagar))
+        // Every ECU hears mode 04, so codes that could not be read would be lost.
+        val silent = before.otherEcus.filterNot { it.answered }.joinToString(", ") { it.ecuId }
+        if (silent.isNotEmpty()) return err(BridgeProtocol.CLEAR_DTCS, text(R.string.msg_nada_foi_apagado_a_central_value_nao_respondeu, silent))
         val refusal = runCatching { elm.clearDtcs() }.getOrElse { text(R.string.msg_a_central_nao_respondeu_ao_pedido_de_apagar) }
         slowPids.clear()
         val after = readDiagnostics("after_clear")

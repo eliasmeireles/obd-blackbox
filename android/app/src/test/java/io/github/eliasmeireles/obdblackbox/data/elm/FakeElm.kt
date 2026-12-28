@@ -11,7 +11,8 @@ import java.util.concurrent.TimeUnit
  * formatting for replies longer than one CAN frame, and nothing while [ignition] is off. [protocol] is what
  * `ATDPN` reports. [gearbox] PIDs are answered by a second ECU, before the engine (as with some ECUs); `ATCRA`
  * keeps one ECU's replies and `ATH1` shows the CAN IDs. In this fixture, the engine refuses physical requests
- * (`7F 01 11`).
+ * (`7F 01 11`). [gearboxServices] are the second ECU's replies to the other services (`03` to `4301…`);
+ * [failing] makes the adapter answer nothing to a command.
  */
 class FakeElm(
     @Volatile var ignition: Boolean = true,
@@ -22,10 +23,13 @@ class FakeElm(
     private val chunkBytes: Int = 20,
     private val protocol: String = "A6",
     private val gearbox: Map<Int, String> = emptyMap(),
-    private val craSupported: Boolean = true,
+    @Volatile var craSupported: Boolean = true,
     @Volatile var engineRunning: Boolean = false,
     private val freezeFrame: String? = null,
     private val vehicleInfo: Map<Int, String> = emptyMap(),
+    private val gearboxServices: Map<String, String> = emptyMap(),
+    @Volatile var gearboxSilent: Boolean = false,
+    @Volatile var failing: (String) -> Boolean = { false },
     private val replyDelayMs: Long = 0,
     private val onCommand: (String) -> Unit = {},
 ) : ElmLink {
@@ -47,6 +51,7 @@ class FakeElm(
         val command = String(data, Charsets.US_ASCII).trim()
         received += command
         onCommand(command)
+        if (failing(command)) return
         if (replyDelayMs > 0) Thread.sleep(replyDelayMs)
         val reply = answer(command.uppercase())
         val text = (if (echo) "$command\r" else "") + reply + "\r\r>"
@@ -76,6 +81,8 @@ class FakeElm(
         !ignition -> if (command == "0100") "SEARCHING...\rUNABLE TO CONNECT" else "NO DATA"
         physical -> "7F0111"
         command.startsWith("01") -> mode01(command.drop(2))
+        filter == gearboxId && command.length >= 2 && !command.startsWith("01") ->
+            gearboxServices[command]?.takeUnless { gearboxSilent }?.let { if (it.length <= 14) it else isoTp(it) } ?: "NO DATA"
         command == "04" -> if (engineRunning) "7F0422" else "44".also { cleared = true }
         command == "03" -> if (cleared) "4300" else stored
         command == "07" -> if (cleared) "4700" else pending
@@ -92,7 +99,7 @@ class FakeElm(
         val hex = if (request.length % 2 == 1) request.dropLast(1) else request
         val asked = hex.chunked(2).map { it.toInt(16) }.let { if (multiPid) it else it.take(1) }
         val replies = listOfNotNull(
-            reply(gearboxId, asked.mapNotNull { pid -> gearbox[pid]?.let { "%02X".format(pid) + it } }),
+            reply(gearboxId, asked.mapNotNull { pid -> gearbox[pid]?.takeUnless { gearboxSilent }?.let { "%02X".format(pid) + it } }),
             reply(engineId, asked.mapNotNull { pid -> value(pid)?.let { "%02X".format(pid) + it } }),
         ).filter { (id, _) -> filter == null || filter == id }
         if (replies.isEmpty()) return "NO DATA"

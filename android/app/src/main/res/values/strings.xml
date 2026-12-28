@@ -353,7 +353,7 @@
     <string name="msg_nenhum">"none"</string>
     <string name="msg_pendentes">"Pending"</string>
     <string name="msg_apagar_codigos_de_falha">"Clear trouble codes?"</string>
-    <string name="msg_apaga_os_codigos_e_a_foto_do_momento_da_falha_na_central_c">"Clears the ECU\'s codes and freeze frame. When a server URL is provided in the build, the app queues diagnostics before clearing, even offline. "</string>
+    <string name="msg_apaga_os_codigos_e_a_foto_do_momento_da_falha_na_central_c">"The request reaches every ECU that answers OBD-II, not only the engine. Clears the codes and the freeze frame. The app first saves the diagnostics of every ECU it found. "</string>
     <string name="msg_reinicia_os_autotestes_a_luz_da_injecao_apaga_e_volta_se_o">"Resets self-tests. The check-engine light turns off and returns if the fault remains. "</string>
     <string name="msg_precisa_da_ignicao_ligada_e_do_motor_desligado">"Requires ignition on and engine off."</string>
     <string name="msg_apagar">"Clear"</string>
@@ -390,6 +390,11 @@
     <string name="msg_arquivo">"File"</string>
     <string name="msg_eventos_marcados">"Marked events"</string>
     <string name="msg_value_409">" %1$s"</string>
+    <string name="msg_outra_central_value">"Other ECU (%1$s)"</string>
+    <string name="msg_pede_a_luz_da_injecao">"Requests the check-engine light"</string>
+    <string name="msg_sim">"yes"</string>
+    <string name="msg_nao">"no"</string>
+    <string name="msg_nada_foi_apagado_a_central_value_nao_respondeu">"nothing was cleared: ECU %1$s did not respond, and its codes would be lost"</string>
     <string name="msg_central_do_motor">"Engine ECU"</string>
     <string name="msg_diagnostico">"Diagnostics"</string>
     <string name="msg_aguardando_leitura_da_central">"waiting for ECU diagnostics"</string>

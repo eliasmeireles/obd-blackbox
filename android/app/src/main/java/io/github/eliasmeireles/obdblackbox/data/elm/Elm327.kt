@@ -4,6 +4,9 @@ import io.github.eliasmeireles.obdblackbox.i18n.text
 import io.github.eliasmeireles.obdblackbox.R
 import java.io.IOException
 
+/** The adapter may still be showing another ECU: search for the engine again before reading any live value. */
+class EngineFilterLost : IllegalStateException("engine filter lost")
+
 /**
  * Talks ELM327 over a [ElmLink]: AT setup and OBD-II requests. Not thread-safe: one caller at a time.
  */
@@ -25,8 +28,15 @@ class Elm327(
     /** CAN reply ID of the engine ECU, when the adapter could be told to keep only its replies. */
     val engineEcu: String? get() = engineId
 
-    /** Runs before each OBD request, so a long sequence of them can let other readings in. */
-    var beforeRequest: (() -> Unit)? = null
+    /** CAN reply IDs of the other ECUs that answered; empty when the adapter cannot filter, as replies would mix. */
+    var otherEcus: List<String> = emptyList()
+        private set
+
+    /**
+     * Runs before each OBD request to the engine, so a long sequence of them can let other readings in. True right
+     * before another ECU is read: it is the last chance until the engine is back.
+     */
+    var beforeRequest: ((Boolean) -> Unit)? = null
 
     /** OBD protocol number the adapter found (`ATDPN`, e.g. "7" = ISO 15765-4 CAN 29-bit 500 kbit/s). */
     var protocol: String? = null
@@ -55,16 +65,19 @@ class Elm327(
             send("ATAR")
             engineId = null
         }
+        otherEcus = emptyList()
         var first = obd("0100", SEARCH_TIMEOUT_MS)
         if (!first.ok) return null
         val protocol = send("ATDPN").firstOrNull().orEmpty().removePrefix("A")
         this.protocol = protocol
-        val engine = findEngine(protocol)
+        val responders = findResponders(protocol)
+        val engine = responders.maxByOrNull { it.value }?.key
         if (engine != null && ElmResponse.error(send("ATCRA$engine")) == null) {
             val only = obd("0100")
             if (only.ok && only.payloads.size == 1) {
                 first = only
                 engineId = engine
+                otherEcus = responders.keys.filter { it != engine }
             } else {
                 send("ATAR")
             }
@@ -75,20 +88,45 @@ class Elm327(
         return supported(first)
     }
 
-    /** Asks every ECU for its supported PIDs with headers on; the engine is the one that reports the most. */
-    private fun findEngine(protocol: String): String? {
+    /** Asks every ECU for its supported PIDs with headers on: PIDs per ECU. The engine is the one that reports the most. */
+    private fun findResponders(protocol: String): Map<String, Int> {
         val idLength = when (protocol) {
             "6", "8" -> 3
             "7", "9" -> 8
-            else -> return null
+            else -> return emptyMap()
         }
         send("ATH1")
         val lines = send("0100", OBD_TIMEOUT_MS)
         send("ATH0")
         val responders = ElmResponse.responders(lines, idLength)
         trace.log("ECUs that answered: " + responders.entries.joinToString { "${it.key} (${it.value} PIDs)" })
-        return responders.maxByOrNull { it.value }?.key
+        return responders
     }
+
+    /**
+     * Runs [read] with the adapter showing only the replies of [ecu], and always goes back to the engine.
+     * Throws [EngineFilterLost] when it cannot: rpm and speed would come from the wrong ECU.
+     */
+    fun <T> fromEcu(ecu: String, read: () -> T): T {
+        val engine = checkNotNull(engineId)
+        beforeRequest?.invoke(true)
+        val hook = beforeRequest
+        beforeRequest = null
+        try {
+            if (!showOnly(ecu)) throw IOException("ATCRA$ecu")
+            return read()
+        } finally {
+            // After a timeout the adapter may take the next command as an interruption, so one try is not enough.
+            if ((1..FILTER_TRIES).none { runCatching { showOnly(engine) }.onFailure { if (it is InterruptedException) throw it }.getOrDefault(false) }) {
+                trace.log("! the adapter did not go back to ECU $engine")
+                throw EngineFilterLost()
+            }
+            beforeRequest = hook
+        }
+    }
+
+    /** Only an explicit OK counts: a late reply to an earlier request is not a confirmation. */
+    private fun showOnly(ecu: String) = "OK" in send("ATCRA$ecu")
 
     /** Mode 01 data for up to 6 PIDs in one request; PIDs the ECU did not answer are missing. */
     fun readPids(pids: List<Int>): Map<Int, IntArray> {
@@ -141,16 +179,19 @@ class Elm327(
         }
     }
 
-    /** Stored (mode 3), pending (mode 7) or permanent (mode 0A) trouble codes; null when the ECU did not answer. */
-    fun readDtcs(mode: Int): List<String>? {
+    /**
+     * Stored (mode 3), pending (mode 7) or permanent (mode 0A) trouble codes; null when the ECU did not answer.
+     * [silenceIsNone] takes "NO DATA" as no codes, for an ECU that is known to be answering.
+     */
+    fun readDtcs(mode: Int, silenceIsNone: Boolean = true): List<String>? {
         val reply = obd("%02X".format(mode))
-        if (reply.error?.contains("NO DATA") == true) return emptyList()
+        if (silenceIsNone && reply.error?.contains("NO DATA") == true) return emptyList()
         if (!reply.ok) return null
         return reply.payloads.flatMap { ElmResponse.dtcs(it, mode) }.distinct()
     }
 
     fun obd(request: String, timeoutMs: Long = OBD_TIMEOUT_MS): ObdReply {
-        beforeRequest?.invoke()
+        beforeRequest?.invoke(false)
         val reply = ElmResponse.obd(send(request, timeoutMs))
         if (reply.ok || reply.error?.startsWith(text(R.string.msg_recusado_pela_central).trimEnd()) == true) link.onEcuAnswer()
         return reply
@@ -216,6 +257,7 @@ class Elm327(
         const val MAX_PIDS_PER_REQUEST = 6
         private const val LAST_RANGE = 0xA0
         private const val SINGLE_FRAME_BYTES = 7
+        private const val FILTER_TRIES = 3
         private const val RESET_TIMEOUT_MS = 5_000L
         private const val RESET_SETTLE_MS = 300L
         private const val AT_TIMEOUT_MS = 3_000L
