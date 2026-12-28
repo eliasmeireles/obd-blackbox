@@ -121,8 +121,8 @@
     <string name="msg_motor_quente_value_c">"Engine overheating: %1$s °C"</string>
     <string name="msg_marcha_lenta_caindo_value_rpm">"Idle speed dropping: %1$s rpm"</string>
     <string name="msg_acelerador_sem_resposta_pedal_value_value_rpm">"No throttle response: pedal %1$s%%, %2$s rpm"</string>
-    <string name="msg_mistura_pobre_correcao_value">"Lean mixture: trim +%1$s%%"</string>
-    <string name="msg_mistura_rica_correcao_value">"Rich mixture: trim %1$s%%"</string>
+    <string name="msg_mistura_pobre_correcao_value">"Lean mixture: total trim +%1$s%%"</string>
+    <string name="msg_mistura_rica_correcao_value">"Rich mixture: total trim %1$s%%"</string>
     <string name="msg_gasolina">"Gasoline"</string>
     <string name="msg_etanol">"Ethanol"</string>
     <string name="msg_flex">"Flex"</string>

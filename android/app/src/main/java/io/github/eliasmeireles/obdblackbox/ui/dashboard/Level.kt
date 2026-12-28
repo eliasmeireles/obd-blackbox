@@ -16,7 +16,7 @@ enum class Level {
 
 fun Severity.level(): Level = if (this == Severity.CRITICAL) Level.CRITICAL else Level.WARNING
 
-/** Tile colors. Thresholds mirror the alert rules so screen and alerts agree. */
+/** Tile colors of the instant value. Thresholds mirror the alert rules, but the voltage alert also waits for the value to last. */
 object Levels {
     fun fuel(percent: Double?): Level = when {
         percent == null -> Level.UNKNOWN

@@ -120,8 +120,8 @@
     <string name="msg_motor_quente_value_c">"Motor quente: %1$s °C"</string>
     <string name="msg_marcha_lenta_caindo_value_rpm">"Marcha lenta caindo: %1$s rpm"</string>
     <string name="msg_acelerador_sem_resposta_pedal_value_value_rpm">"Acelerador sem resposta: pedal %1$s%%, %2$s rpm"</string>
-    <string name="msg_mistura_pobre_correcao_value">"Mistura pobre: correção +%1$s%%"</string>
-    <string name="msg_mistura_rica_correcao_value">"Mistura rica: correção %1$s%%"</string>
+    <string name="msg_mistura_pobre_correcao_value">"Mistura pobre: correção total +%1$s%%"</string>
+    <string name="msg_mistura_rica_correcao_value">"Mistura rica: correção total %1$s%%"</string>
     <string name="msg_gasolina">"Gasolina"</string>
     <string name="msg_etanol">"Etanol"</string>
     <string name="msg_flex">"Flex"</string>
