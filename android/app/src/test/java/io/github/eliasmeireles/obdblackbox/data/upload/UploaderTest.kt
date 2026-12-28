@@ -1,7 +1,10 @@
 package io.github.eliasmeireles.obdblackbox.data.upload
 
 import io.github.eliasmeireles.obdblackbox.data.SourceKind
+import io.github.eliasmeireles.obdblackbox.data.recording.CompositeRecorder
+import io.github.eliasmeireles.obdblackbox.data.recording.FileRecorderFactory
 import io.github.eliasmeireles.obdblackbox.data.recording.SessionInfo
+import kotlin.io.path.createTempDirectory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -224,6 +227,21 @@ class UploaderTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
         val uploader = Uploader(queue, FakeClient(diagnosticResult = ApiResult.Failed(null, "sem rede")), configured)
         assertEquals(UploadOutcome.FAILED, uploader.runOnce())
         assertEquals(1, queue.diagnostics.size)
+    }
+
+    @Test fun `with a server the diagnostic is uploaded and also stays on the phone`() {
+        val directory = createTempDirectory().toFile()
+        try {
+            val queue = MemoryQueue()
+            CompositeRecorder.factory(FileRecorderFactory(directory), QueueRecorder.factory(queue))
+                .create(SessionInfo("s1", SourceKind.OBD, 1L)).use { it.recordDiagnostic("{}") }
+            assertEquals(listOf("s1" to "{}"), queue.diagnostics.map { it.sessionId to it.json })
+            Uploader(queue, FakeClient(), configured).runOnce()
+            assertTrue(queue.diagnostics.isEmpty())
+            assertEquals("{}\n", directory.listFiles()!!.single { it.name.endsWith("-s1.diagnostics.jsonl") }.readText())
+        } finally {
+            directory.deleteRecursively()
+        }
     }
 
     @Test fun `idle uploader opens ingest for commands without waiting for a sample`() {
