@@ -24,7 +24,23 @@ enum class Pid(
     FUEL_LEVEL(0x2F, Signal.FUEL_LEVEL, 1, { percent(it[0]) }),
     MODULE_VOLTAGE(0x42, Signal.MODULE_VOLTAGE, 2, { word(it) / 1000.0 }),
     PEDAL(0x49, Signal.PEDAL, 1, { percent(it[0]) }),
-    COMMANDED_THROTTLE(0x4C, Signal.COMMANDED_THROTTLE, 1, { percent(it[0]) });
+    COMMANDED_THROTTLE(0x4C, Signal.COMMANDED_THROTTLE, 1, { percent(it[0]) }),
+    /** The first byte is bank 1, the second one bank 2. */
+    FUEL_SYSTEM(0x03, Signal.FUEL_SYSTEM, 2, { it[0].toDouble() }),
+    RUN_TIME(0x1F, Signal.RUN_TIME, 2, { word(it) }),
+    BAROMETRIC(0x33, Signal.BAROMETRIC, 1, { it[0].toDouble() }),
+    RELATIVE_THROTTLE(0x45, Signal.RELATIVE_THROTTLE, 1, { percent(it[0]) }),
+    THROTTLE_B(0x47, Signal.THROTTLE_B, 1, { percent(it[0]) }),
+    PEDAL_E(0x4A, Signal.PEDAL_E, 1, { percent(it[0]) }),
+    AIR_FLOW(0x10, Signal.AIR_FLOW, 2, { word(it) / 100.0 }),
+    ABSOLUTE_LOAD(0x43, Signal.ABSOLUTE_LOAD, 2, { word(it) * 100.0 / 255.0 }),
+    COMMANDED_LAMBDA(0x44, Signal.COMMANDED_LAMBDA, 2, { word(it) / 32768.0 }),
+    AMBIENT_TEMP(0x46, Signal.AMBIENT_TEMP, 1, { celsius(it[0]) }),
+    FUEL_TYPE(0x51, Signal.FUEL_TYPE, 1, { it[0].toDouble() }),
+    ETHANOL(0x52, Signal.ETHANOL, 1, { percent(it[0]) }),
+    OIL_TEMP(0x5C, Signal.OIL_TEMP, 1, { celsius(it[0]) }),
+    FUEL_RATE(0x5E, Signal.FUEL_RATE, 2, { word(it) / 20.0 }),
+    ODOMETER(0xA6, Signal.ODOMETER, 4, { it.take(4).fold(0L) { total, byte -> total shl 8 or byte.toLong() } / 10.0 });
 
     fun decode(data: IntArray): Double {
         require(data.size >= dataBytes) { "PID %02X needs $dataBytes bytes, got ${data.size}".format(code) }

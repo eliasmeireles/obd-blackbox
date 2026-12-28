@@ -361,10 +361,9 @@
     <string name="msg_aquecimentos_desde_a_limpeza">"Aquecimentos desde a limpeza"</string>
     <string name="msg_distancia_desde_a_limpeza">"Distância desde a limpeza"</string>
     <string name="msg_pressao_atmosferica">"Pressão atmosférica"</string>
-    <string name="msg_sonda_lambda_b1s2">"Sonda lambda B1S2"</string>
     <string name="msg_borboleta_relativa">"Borboleta relativa"</string>
     <string name="msg_borboleta_b">"Borboleta B"</string>
-    <string name="msg_pedal_e">"Pedal E"</string>
+    <string name="msg_pedal_e">"Pedal, segundo sensor"</string>
     <string name="msg_falhas_de_combustao">"Falhas de combustão"</string>
     <string name="msg_sistema_de_combustivel">"Sistema de combustível"</string>
     <string name="msg_componentes">"Componentes"</string>
@@ -378,7 +377,7 @@
     <string name="msg_recirculacao_de_gases_egr">"Recirculação de gases (EGR)"</string>
     <string name="msg_malha_aberta_motor_frio">"Malha aberta: motor frio"</string>
     <string name="msg_malha_fechada">"Malha fechada"</string>
-    <string name="msg_malha_aberta_carga">"Malha aberta: carga"</string>
+    <string name="msg_malha_aberta_carga">"Malha aberta: carga ou corte de combustível"</string>
     <string name="msg_malha_aberta_falha">"Malha aberta: falha"</string>
     <string name="msg_malha_fechada_com_falha">"Malha fechada com falha"</string>
     <string name="msg_alertas_ativos">"Alertas ativos"</string>
@@ -489,6 +488,31 @@
         <item quantity="one">", da qual %1$d não está na galeria e será perdida"</item>
         <item quantity="other">", das quais %1$d não estão na galeria e serão perdidas"</item>
     </plurals>
+    <string name="msg_estado_da_mistura">"Estado da mistura"</string>
+    <string name="msg_mistura_pedida">"Mistura pedida"</string>
+    <string name="msg_carga_absoluta">"Carga absoluta"</string>
+    <string name="msg_temperatura_do_oleo">"Temperatura do óleo"</string>
+    <string name="msg_fluxo_de_ar">"Fluxo de ar"</string>
+    <string name="msg_temperatura_externa">"Temperatura externa"</string>
+    <string name="msg_consumo_medido">"Consumo medido"</string>
+    <string name="msg_tipo_de_combustivel">"Tipo de combustível"</string>
+    <string name="msg_teor_de_etanol">"Teor de etanol"</string>
+    <string name="msg_hodometro">"Hodômetro"</string>
+    <string name="msg_este_carro_nao_informa">"este carro não informa"</string>
+    <string name="msg_autotestes_deste_ciclo">"Autotestes deste ciclo"</string>
+    <string name="msg_nao_roda_neste_ciclo">"não roda neste ciclo"</string>
+    <string name="msg_motor_desligado">"Motor desligado"</string>
+    <string name="msg_metanol">"Metanol"</string>
+    <string name="msg_glp">"GLP"</string>
+    <string name="msg_gnv">"GNV"</string>
+    <string name="msg_propano">"Propano"</string>
+    <string name="msg_eletrico">"Elétrico"</string>
+    <string name="msg_bicombustivel_gasolina">"Bicombustível: gasolina"</string>
+    <string name="msg_bicombustivel_etanol">"Bicombustível: etanol"</string>
+    <string name="msg_bicombustivel_gnv">"Bicombustível: GNV"</string>
+    <string name="msg_hibrido_gasolina">"Híbrido: gasolina"</string>
+    <string name="msg_hibrido_etanol">"Híbrido: etanol"</string>
+    <string name="msg_hibrido_diesel">"Híbrido: diesel"</string>
     <string name="unit_speed">km/h</string>
     <string name="unit_economy">km/l</string>
     <string name="unit_fuel_rate">L/h</string>
@@ -501,4 +525,7 @@
     <string name="unit_pressure">kPa</string>
     <string name="unit_degrees">°</string>
     <string name="unit_percent">%</string>
+    <string name="unit_none"></string>
+    <string name="unit_lambda">λ</string>
+    <string name="unit_air_flow">g/s</string>
 </resources>

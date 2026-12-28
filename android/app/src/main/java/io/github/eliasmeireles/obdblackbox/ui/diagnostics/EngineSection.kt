@@ -64,6 +64,10 @@ internal fun LazyListScope.engineSection(engine: EngineDiagnostics, connected: B
     snapshot.monitors.forEach { monitor ->
         item { ValueRow(DiagnosticLabels.name(monitor.name), when { !monitor.available -> text(R.string.msg_nao_existe); monitor.complete -> text(R.string.msg_concluido); else -> text(R.string.msg_pendente) }, "") }
     }
+    if (snapshot.cycleMonitors.isNotEmpty()) item { SectionTitle(text(R.string.msg_autotestes_deste_ciclo)) }
+    snapshot.cycleMonitors.forEach { monitor ->
+        item { ValueRow(DiagnosticLabels.name(monitor.name), when { !monitor.available -> text(R.string.msg_nao_roda_neste_ciclo); monitor.complete -> text(R.string.msg_concluido); else -> text(R.string.msg_pendente) }, "") }
+    }
     item { ValueRow(text(R.string.msg_sistema_de_combustivel), snapshot.fuelSystem?.let(DiagnosticLabels::name) ?: text(R.string.msg_nao_informado), "") }
     item { SectionTitle(text(R.string.msg_identificacao)) }
     mapOf(text(R.string.msg_vin) to snapshot.vin, text(R.string.msg_calibracao) to snapshot.calibrationId, text(R.string.msg_nome_da_central) to snapshot.ecuName,
@@ -83,7 +87,7 @@ private fun LazyListScope.codeRows(label: String, codes: List<String>?) {
 private fun LazyListScope.valueRows(values: Map<String, Double>) {
     values.forEach { (key, value) ->
         val (label, unit) = DiagnosticLabels.value(key)
-        item { ValueRow(label, value.formatPtOrDash(2), unit) }
+        item { ValueRow(label, DiagnosticLabels.reading(key, value, 2), unit) }
     }
 }
 
