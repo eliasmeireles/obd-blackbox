@@ -12,6 +12,15 @@ data class PreferenceSettings(
     val onLanguage: (AppLanguage) -> Unit,
     val theme: AppTheme,
     val onTheme: (AppTheme) -> Unit,
+    val alertSound: AlertSoundSettings,
+)
+
+/** [blocked]: Android does not show the app's alerts, so the switch alone has no effect. */
+data class AlertSoundSettings(
+    val enabled: Boolean,
+    val blocked: Boolean,
+    val onChange: (Boolean) -> Unit,
+    val onUnblock: () -> Unit,
 )
 
 internal fun LazyListScope.preferencesSection(settings: PreferenceSettings) {

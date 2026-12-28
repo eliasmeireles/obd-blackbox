@@ -9,6 +9,7 @@ import io.github.eliasmeireles.obdblackbox.data.recording.SessionRecorder
 import io.github.eliasmeireles.obdblackbox.data.recording.TelemetryRow
 import io.github.eliasmeireles.obdblackbox.domain.Signal
 import io.github.eliasmeireles.obdblackbox.domain.VehicleSnapshot
+import io.github.eliasmeireles.obdblackbox.domain.alerts.AlertId
 import io.github.eliasmeireles.obdblackbox.domain.events.RecordedEvent
 import io.github.eliasmeireles.obdblackbox.domain.snapshot
 import io.github.eliasmeireles.obdblackbox.domain.fuel.FuelAdjustment
@@ -88,6 +89,26 @@ class MonitorSessionTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
         assertEquals(1.25, simulated.state.value.fuelAdjustment.factor, 0.0)
         assertEquals("simulated driving is not counted", TankUsage(), simulated.state.value.fuelAdjustment.sinceFull)
         simulated.stop()
+    }
+
+    @Test fun `every reading reports its alerts and whether the data is simulated`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val reported = mutableListOf<Pair<List<AlertId>, SourceKind>>()
+        for (kind in listOf(SourceKind.OBD, SourceKind.SIMULATION)) {
+            val source = FakeSource(kind)
+            val session = MonitorSession(source, RecorderFactory { MemoryRecorder() }, TestScope(dispatcher), ioDispatcher = dispatcher,
+                onAlerts = { alerts, from -> reported += alerts.map { it.id } to from })
+            session.start()
+            source.channel.send(snapshot(Signal.COOLANT_TEMP to 110.0))
+            source.channel.send(snapshot(Signal.COOLANT_TEMP to 90.0))
+            advanceUntilIdle()
+            session.stop()
+        }
+        val hot = listOf(AlertId.OVERHEAT)
+        assertEquals(
+            listOf(hot to SourceKind.OBD, emptyList<AlertId>() to SourceKind.OBD, hot to SourceKind.SIMULATION, emptyList<AlertId>() to SourceKind.SIMULATION),
+            reported,
+        )
     }
 
     @Test fun `key off is recorded automatically without a stall alert`() = runTest {

@@ -555,6 +555,14 @@
     <string name="unit_pressure">kPa</string>
     <string name="unit_degrees">°</string>
     <string name="unit_percent">%</string>
+    <string name="alert_channel">"Alertas críticos"</string>
+    <string name="alert_title">"Alerta do carro"</string>
+    <string name="alert_title_simulation">"Simulação: alerta do carro"</string>
+    <string name="alert_sound_title">"Som nos alertas críticos"</string>
+    <string name="alert_sound_description">"Avisa com som e notificação, mesmo com a tela apagada ou outro app aberto."</string>
+    <string name="alert_sound_blocked">"O Android bloqueou as notificações do app. Toque para liberar."</string>
+    <string name="recording_problem_no_space">"Gravação com falha: celular sem espaço. Libere espaço para voltar a gravar."</string>
+    <string name="recording_problem_other">"Falha ao gravar as leituras no celular. Tentando de novo."</string>
     <string name="unit_none"></string>
     <string name="unit_lambda">λ</string>
     <string name="unit_air_flow">g/s</string>

@@ -6,12 +6,16 @@ import io.github.eliasmeireles.obdblackbox.data.SourceKind
 import io.github.eliasmeireles.obdblackbox.data.VehicleDataSource
 import io.github.eliasmeireles.obdblackbox.data.bridge.DiagnosticsReader
 import io.github.eliasmeireles.obdblackbox.data.currentKind
+import io.github.eliasmeireles.obdblackbox.data.logs.AppLog
+import io.github.eliasmeireles.obdblackbox.data.logs.LogLevel
 import io.github.eliasmeireles.obdblackbox.data.recording.RecorderFactory
+import io.github.eliasmeireles.obdblackbox.data.recording.RecordingProblem
 import io.github.eliasmeireles.obdblackbox.data.recording.SessionInfo
 import io.github.eliasmeireles.obdblackbox.data.recording.SessionRecorder
 import io.github.eliasmeireles.obdblackbox.data.recording.TelemetryRow
 import io.github.eliasmeireles.obdblackbox.domain.Signal
 import io.github.eliasmeireles.obdblackbox.domain.VehicleSnapshot
+import io.github.eliasmeireles.obdblackbox.domain.alerts.Alert
 import io.github.eliasmeireles.obdblackbox.domain.alerts.AlertRules
 import io.github.eliasmeireles.obdblackbox.domain.events.RecordedEvent
 import io.github.eliasmeireles.obdblackbox.domain.events.StallDetector
@@ -48,6 +52,8 @@ class MonitorSession(
     fuelHistoryStore: FuelHistoryStore = FuelHistoryStore.NONE,
     fuelAdjustmentStore: FuelAdjustmentStore = FuelAdjustmentStore.NONE,
     private val onEvent: (RecordedEvent) -> Unit = {},
+    private val onAlerts: (alerts: List<Alert>, kind: SourceKind) -> Unit = { _, _ -> },
+    private val log: AppLog = AppLog.NONE,
 ) {
     private val realFuel = FuelTracker(vehicle.fuelEstimator(), vehicle.tankCapacityL, fuelHistoryStore, fuelAdjustmentStore)
     private val simulatedFuel = FuelTracker(vehicle.fuelEstimator(), vehicle.tankCapacityL)
@@ -83,7 +89,7 @@ class MonitorSession(
         lastActivityAt = now
         if (recorder == null || recorderKind != kind || newTrip) {
             // Forgotten first: if the next one cannot be opened (full phone), a later reading tries again.
-            recorder.also { recorder = null }?.close()
+            closeRecorder()
             stallDetector = StallDetector()
             eventDiagnostics.clear()
             recording = SessionInfo(newId(), kind, now, vehicle.name.ifBlank { text(R.string.my_car) })
@@ -104,10 +110,23 @@ class MonitorSession(
 
     @Synchronized
     private fun closeRecording() {
-        recorder?.close()
-        recorder = null
+        closeRecorder()
         recording = null
         recorderKind = null
+    }
+
+    private fun closeRecorder() {
+        runCatching { recorder.also { recorder = null }?.close() }.onFailure(::reportRecording)
+    }
+
+    /** Shows and logs a recording failure once, when it starts, changes or ends ([error] null). */
+    private fun reportRecording(error: Throwable?) {
+        val problem = error?.let(RecordingProblem::of)
+        if (problem == _state.value.recordingProblem) return
+        _state.update { it.copy(recordingProblem = problem) }
+        // No message: it carries the file name, with the vehicle's name.
+        if (error == null) log.log(LogLevel.INFO, "recording", "recording again")
+        else log.log(LogLevel.WARN, "recording", "recording failed: $problem (${error.javaClass.simpleName})")
     }
 
     /**
@@ -160,13 +179,18 @@ class MonitorSession(
     @Synchronized
     private fun process(snapshot: VehicleSnapshot) {
         // A bridge may keep sending empty samples with the ignition off; they are recorded but do not prolong the trip.
-        if (recorderKind != source.currentKind() || snapshot.values.isNotEmpty()) recordingSession()
+        val openFailure = runCatching {
+            if (recorder == null || recorderKind != source.currentKind() || snapshot.values.isNotEmpty()) recordingSession()
+        }.exceptionOrNull()
         lastReadingAt = clock()
         val fuel = (if (source.currentKind() == SourceKind.OBD) realFuel else simulatedFuel).advance(snapshot)
         val lph = fuel.litersPerHour
         val alerts = alertRules.evaluate(snapshot)
+        onAlerts(alerts, source.currentKind())
         val event = nextEvent(snapshot)
-        recorder!!.record(TelemetryRow(snapshot, lph, alerts, event, fuel.range.litersLeft, fuel.range.rangeKm))
+        val row = TelemetryRow(snapshot, lph, alerts, event, fuel.range.litersLeft, fuel.range.rangeKm)
+        // Losing the recording must not stop the dashboard, the events or the video.
+        reportRecording(openFailure ?: runCatching { recorder!!.record(row) }.exceptionOrNull())
         event?.let(::announce)
         _state.update { current ->
             current.copy(
