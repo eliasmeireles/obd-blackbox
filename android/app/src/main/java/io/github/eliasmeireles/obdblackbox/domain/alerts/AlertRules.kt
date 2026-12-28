@@ -6,16 +6,29 @@ import io.github.eliasmeireles.obdblackbox.domain.Signal
 import io.github.eliasmeireles.obdblackbox.domain.VehicleSnapshot
 import io.github.eliasmeireles.obdblackbox.domain.format.formatPt
 
+/** Learns where this car's pedal rests from the samples, so use one instance per session. */
 class AlertRules(private val limits: AlertThresholds = AlertThresholds()) {
+    // shortcut: one wrong low reading lowers the rest for the whole session, filter it if real recordings show any
+    private val releasedPct = mutableMapOf<Signal, Double>()
 
-    fun evaluate(snapshot: VehicleSnapshot): List<Alert> =
-        listOfNotNull(
+    fun evaluate(snapshot: VehicleSnapshot): List<Alert> {
+        learnReleasedPosition(snapshot)
+        return listOfNotNull(
             lowVoltage(snapshot),
             overheat(snapshot),
             idleDrop(snapshot),
             noThrottleResponse(snapshot),
             mixture(snapshot),
         ).sortedBy { it.severity != Severity.CRITICAL }
+    }
+
+    private fun learnReleasedPosition(s: VehicleSnapshot) {
+        if (!s.isEngineRunning()) return
+        for (signal in listOf(Signal.PEDAL, Signal.THROTTLE)) {
+            val value = s[signal] ?: continue
+            releasedPct[signal] = minOf(value, releasedPct[signal] ?: value)
+        }
+    }
 
     private fun lowVoltage(s: VehicleSnapshot): Alert? {
         val volts = s[Signal.MODULE_VOLTAGE] ?: return null
@@ -37,7 +50,7 @@ class AlertRules(private val limits: AlertThresholds = AlertThresholds()) {
 
     private fun noThrottleResponse(s: VehicleSnapshot): Alert? {
         val rpm = s[Signal.RPM] ?: return null
-        val pedal = pedalOrThrottle(s) ?: return null
+        val pedal = s[pedalSignal(s)] ?: return null
         if (!s.isEngineRunning() || rpm >= limits.minIdleRpm || !isPedalPressed(s)) return null
         return Alert(
             AlertId.NO_THROTTLE_RESPONSE,
@@ -60,7 +73,11 @@ class AlertRules(private val limits: AlertThresholds = AlertThresholds()) {
 
     private fun isStopped(s: VehicleSnapshot) = (s[Signal.SPEED] ?: 0.0) < limits.stoppedSpeedKmh
 
-    private fun isPedalPressed(s: VehicleSnapshot) = (pedalOrThrottle(s) ?: 0.0) >= limits.pressedPedalPct
+    private fun isPedalPressed(s: VehicleSnapshot): Boolean {
+        val signal = pedalSignal(s)
+        val value = s[signal] ?: return false
+        return value - (releasedPct[signal] ?: value) >= limits.pressedPedalPct
+    }
 
-    private fun pedalOrThrottle(s: VehicleSnapshot) = s[Signal.PEDAL] ?: s[Signal.THROTTLE]
+    private fun pedalSignal(s: VehicleSnapshot) = if (s[Signal.PEDAL] != null) Signal.PEDAL else Signal.THROTTLE
 }
