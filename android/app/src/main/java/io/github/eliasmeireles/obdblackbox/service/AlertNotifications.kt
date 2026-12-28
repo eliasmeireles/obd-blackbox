@@ -30,6 +30,9 @@ class AlertNotifications(private val context: Context) {
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(text(if (simulated) R.string.alert_title_simulation else R.string.alert_title))
             .setContentText(alert.message)
+            .setCategory(CATEGORY_CAR_WARNING)
+            // Without its own group, Android bundles it with the app's other notifications and silences it.
+            .setGroup(CHANNEL_ID)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(open)
             .setAutoCancel(true)
@@ -45,6 +48,8 @@ class AlertNotifications(private val context: Context) {
         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
 
     private companion object {
+        /** Not public in the SDK. It keeps Android from muting the alert when many notifications arrive together. */
+        const val CATEGORY_CAR_WARNING = "car_warning"
         const val CHANNEL_ID = "critical_alerts"
         const val NOTIFICATION_ID = 4
         const val OPEN_REQUEST = 40
