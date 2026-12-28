@@ -26,6 +26,8 @@ recording what happened right before and after an event, not only on showing gau
 - Black box: optional screen and microphone recording in 5-minute segments kept for about 2 hours (2 GB at most).
   The 2 minutes before and after every event are saved to the gallery (`Movies/OBD Black Box`). Recordings never
   leave the phone; you decide what to share.
+- Critical alerts (engine overheating, idle dropping, no throttle response) sound and notify even with the screen off
+  or another app open. The sound can be turned off in **Data** and adjusted in the Android settings.
 - Diagnostics: stored, pending and permanent trouble codes with descriptions, freeze frame, readiness monitors and
   vehicle identification. Every reading is kept in a file next to the trip's CSV. Clearing codes asks for
   confirmation and saves a reading before and after; if the first one cannot be saved, nothing is cleared.

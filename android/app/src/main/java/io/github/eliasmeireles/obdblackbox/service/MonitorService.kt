@@ -49,6 +49,7 @@ class MonitorService : Service() {
     private fun startInForeground() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, text(R.string.msg_monitoramento), NotificationManager.IMPORTANCE_LOW))
+        (application as ObdBlackBoxApp).container.alertNotifications.createChannel()
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(text(R.string.app_name))

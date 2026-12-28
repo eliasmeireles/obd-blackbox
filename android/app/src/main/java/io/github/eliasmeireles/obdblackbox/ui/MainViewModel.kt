@@ -253,6 +253,8 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     val theme = container.display.theme
+    val alertSound = container.display.alertSound
+    fun setAlertSound(enabled: Boolean) = container.display.setAlertSound(enabled)
     val vehicle = container.vehicle.profile
     fun setTheme(value: AppTheme) = container.display.setTheme(value)
     fun setVehicle(value: VehicleProfile) = container.updateVehicle(value)

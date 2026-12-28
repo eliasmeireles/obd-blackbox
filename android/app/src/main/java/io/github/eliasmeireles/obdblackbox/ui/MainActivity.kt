@@ -2,6 +2,7 @@ package io.github.eliasmeireles.obdblackbox.ui
 
 import io.github.eliasmeireles.obdblackbox.i18n.AppLocales
 import io.github.eliasmeireles.obdblackbox.service.VideoNotifications
+import io.github.eliasmeireles.obdblackbox.ui.diagnostics.AlertSoundSettings
 import io.github.eliasmeireles.obdblackbox.ui.diagnostics.PreferenceSettings
 import io.github.eliasmeireles.obdblackbox.ui.diagnostics.ServerSettings
 import io.github.eliasmeireles.obdblackbox.ui.diagnostics.VehicleSettings
@@ -48,6 +49,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels { MainViewModel.Factory }
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     private val videoConsent = ScreenRecordingConsent(this)
+    private var alertsBlocked by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,6 +62,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val theme by viewModel.theme.collectAsStateWithLifecycle()
             val vehicle by viewModel.vehicle.collectAsStateWithLifecycle()
+            val alertSound by viewModel.alertSound.collectAsStateWithLifecycle()
             ObdBlackBoxTheme(theme) {
                 val dark = AppColors.dark
                 androidx.compose.runtime.SideEffect {
@@ -132,6 +135,13 @@ class MainActivity : ComponentActivity() {
                             }
                             recreate()
                         }, theme, viewModel::setTheme,
+                        AlertSoundSettings(
+                            alertSound, alertsBlocked, viewModel::setAlertSound,
+                            onUnblock = {
+                                val notifications = (application as ObdBlackBoxApp).container.alertNotifications
+                                runCatching { startActivity(notifications.settingsIntent()) }
+                            },
+                        ),
                     ),
                     canSimulateStall = canSimulateStall,
                     simulation = simulation,
@@ -183,6 +193,12 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    /** Also runs after the permission dialog and after coming back from the Android settings. */
+    override fun onResume() {
+        super.onResume()
+        alertsBlocked = (application as ObdBlackBoxApp).container.alertNotifications.blocked()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

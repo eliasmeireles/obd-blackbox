@@ -27,6 +27,16 @@ class DisplayPreferences(context: Context) {
         prefs.edit().putString("theme", value.name).apply()
         mutableTheme.value = value
     }
+
+    /** Sound and notification for critical alerts. */
+    private val mutableAlertSound = MutableStateFlow(prefs.getBoolean(KEY_ALERT_SOUND, true))
+    val alertSound = mutableAlertSound.asStateFlow()
+
+    fun setAlertSound(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ALERT_SOUND, enabled).apply()
+        mutableAlertSound.value = enabled
+    }
+
     val orientation: StateFlow<ScreenOrientation> = _orientation.asStateFlow()
 
     fun setOrientation(value: ScreenOrientation) {
@@ -39,5 +49,6 @@ class DisplayPreferences(context: Context) {
 
     private companion object {
         const val KEY_ORIENTATION = "orientation"
+        const val KEY_ALERT_SOUND = "alert_sound"
     }
 }

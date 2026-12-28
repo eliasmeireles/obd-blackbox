@@ -15,6 +15,7 @@ import io.github.eliasmeireles.obdblackbox.data.recording.SessionRecorder
 import io.github.eliasmeireles.obdblackbox.data.recording.TelemetryRow
 import io.github.eliasmeireles.obdblackbox.domain.Signal
 import io.github.eliasmeireles.obdblackbox.domain.VehicleSnapshot
+import io.github.eliasmeireles.obdblackbox.domain.alerts.Alert
 import io.github.eliasmeireles.obdblackbox.domain.alerts.AlertRules
 import io.github.eliasmeireles.obdblackbox.domain.events.RecordedEvent
 import io.github.eliasmeireles.obdblackbox.domain.events.StallDetector
@@ -50,6 +51,7 @@ class MonitorSession(
     private val newId: () -> String = { UUID.randomUUID().toString() },
     fuelHistoryStore: FuelHistoryStore = FuelHistoryStore.NONE,
     private val onEvent: (RecordedEvent) -> Unit = {},
+    private val onAlerts: (alerts: List<Alert>, kind: SourceKind) -> Unit = { _, _ -> },
     private val log: AppLog = AppLog.NONE,
 ) {
     private val realFuelRange = FuelRangeEstimator(fuelHistoryStore, vehicle.tankCapacityL)
@@ -182,6 +184,7 @@ class MonitorSession(
         val lph = fuel.litersPerHour(snapshot)
         val range = (if (source.currentKind() == SourceKind.OBD) realFuelRange else simulatedFuelRange).advance(snapshot, lph)
         val alerts = alertRules.evaluate(snapshot)
+        onAlerts(alerts, source.currentKind())
         val event = nextEvent(snapshot)
         val row = TelemetryRow(snapshot, lph, alerts, event, range.litersLeft, range.rangeKm)
         // Losing the recording must not stop the dashboard, the events or the video.
