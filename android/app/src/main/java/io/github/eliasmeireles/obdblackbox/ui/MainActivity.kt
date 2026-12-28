@@ -120,7 +120,7 @@ class MainActivity : ComponentActivity() {
                     canReadDtcs = canReadDtcs,
                     onReadDtcs = viewModel::readDtcs,
                     server = ServerSettings(viewModel.serverUrl(), viewModel.apiKey(), viewModel::saveApiKey),
-                    vehicle = VehicleSettings(vehicle, viewModel::setVehicle),
+                    vehicle = VehicleSettings(vehicle, viewModel::setVehicle, viewModel.refuel),
                     preferences = PreferenceSettings(
                         AppLocales.current(this@MainActivity),
                         { language ->

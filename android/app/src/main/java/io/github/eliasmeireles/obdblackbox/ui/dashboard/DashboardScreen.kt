@@ -45,7 +45,7 @@ fun DashboardScreen(state: DashboardState, modifier: Modifier = Modifier) {
                 }
                 TileGrid(state, Modifier.weight(1f).fillMaxWidth(), columns = 2)
             }
-            FuelTile(state.fuelRange, Modifier.height(if (landscape) 94.dp else 108.dp))
+            FuelTile(state.fuelRange, state.fuelBasis, Modifier.height(if (landscape) 94.dp else 108.dp))
             TripRow(state)
         }
     }
@@ -79,10 +79,11 @@ private fun TileGrid(state: DashboardState, modifier: Modifier, columns: Int) {
 @Composable
 private fun ConsumptionTile(state: DashboardState, modifier: Modifier) {
     val kmpl = state.instantKmPerLiter
+    val label = text(R.string.msg_consumo) + " · " + state.fuelBasis.label
     if (kmpl != null) {
-        MetricTile(text(R.string.msg_consumo), kmpl.formatPtOrDash(1), text(R.string.unit_economy), Level.NORMAL, modifier)
+        MetricTile(label, kmpl.formatPtOrDash(1), text(R.string.unit_economy), Level.NORMAL, modifier)
     } else {
-        MetricTile(text(R.string.msg_consumo), state.fuelRateLph.formatPtOrDash(1), text(R.string.unit_fuel_rate), Levels.known(state.fuelRateLph), modifier)
+        MetricTile(label, state.fuelRateLph.formatPtOrDash(1), text(R.string.unit_fuel_rate), Levels.known(state.fuelRateLph), modifier)
     }
 }
 

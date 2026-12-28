@@ -12,8 +12,13 @@ import io.github.eliasmeireles.obdblackbox.domain.VehicleSnapshot
 import io.github.eliasmeireles.obdblackbox.domain.alerts.AlertId
 import io.github.eliasmeireles.obdblackbox.domain.events.RecordedEvent
 import io.github.eliasmeireles.obdblackbox.domain.snapshot
+import io.github.eliasmeireles.obdblackbox.domain.fuel.FuelAdjustment
+import io.github.eliasmeireles.obdblackbox.domain.fuel.FuelAdjustmentStore
+import io.github.eliasmeireles.obdblackbox.domain.fuel.FuelBasis
 import io.github.eliasmeireles.obdblackbox.domain.fuel.FuelHistoryStore
 import io.github.eliasmeireles.obdblackbox.domain.fuel.FuelUsage
+import io.github.eliasmeireles.obdblackbox.domain.fuel.TankFuel
+import io.github.eliasmeireles.obdblackbox.domain.fuel.TankUsage
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -51,6 +56,39 @@ class MonitorSessionTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
         assertEquals(2, saves)
         advanceUntilIdle()
         assertEquals(2, saves)
+    }
+
+    @Test fun `a refill works without the car and never touches the simulation`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val history = object : FuelHistoryStore {
+            override fun load() = listOf(FuelUsage(100.0, 8.0))
+            override fun save(usage: List<FuelUsage>) = Unit
+        }
+        val adjustment = object : FuelAdjustmentStore {
+            override fun load() = FuelAdjustment(sinceFull = TankUsage(400.0, 40.0))
+            override fun save(adjustment: FuelAdjustment) = Unit
+        }
+        fun session(source: FakeSource) = MonitorSession(source, RecorderFactory { MemoryRecorder() }, TestScope(dispatcher),
+            ioDispatcher = dispatcher, fuelHistoryStore = history, fuelAdjustmentStore = adjustment)
+
+        val real = session(FakeSource(SourceKind.OBD))
+        real.refill(50.0, true, TankFuel.GASOLINE)
+        assertEquals(1.25, real.state.value.fuelAdjustment.factor, 0.0)
+        assertEquals(FuelBasis.ADJUSTED, real.state.value.fuelBasis)
+        assertEquals(10.0, real.state.value.fuelRange.averageKmPerLiter!!, 1e-9)
+
+        val source = FakeSource(SourceKind.SIMULATION)
+        val simulated = session(source)
+        simulated.refill(50.0, true, TankFuel.GASOLINE)
+        simulated.start()
+        for (at in 0L..60_000L step 1_000L) {
+            source.channel.send(snapshot(Signal.RPM to 2000.0, Signal.MAP to 50.0, Signal.SPEED to 60.0, at = at))
+        }
+        advanceUntilIdle()
+        assertEquals(FuelBasis.ESTIMATED, simulated.state.value.fuelBasis)
+        assertEquals(1.25, simulated.state.value.fuelAdjustment.factor, 0.0)
+        assertEquals("simulated driving is not counted", TankUsage(), simulated.state.value.fuelAdjustment.sinceFull)
+        simulated.stop()
     }
 
     @Test fun `every reading reports its alerts and whether the data is simulated`() = runTest {

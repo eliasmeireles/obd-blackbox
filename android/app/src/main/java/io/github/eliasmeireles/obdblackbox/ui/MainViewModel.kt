@@ -1,5 +1,6 @@
 package io.github.eliasmeireles.obdblackbox.ui
 
+import io.github.eliasmeireles.obdblackbox.ui.diagnostics.RefuelActions
 import io.github.eliasmeireles.obdblackbox.domain.vehicle.VehicleProfile
 import io.github.eliasmeireles.obdblackbox.i18n.text
 import io.github.eliasmeireles.obdblackbox.R
@@ -221,6 +222,13 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     val vehicle = container.vehicle.profile
     fun setTheme(value: AppTheme) = container.display.setTheme(value)
     fun setVehicle(value: VehicleProfile) = container.updateVehicle(value)
+    val refuel = RefuelActions(
+        onRefill = { liters, full, tank -> monitor.value.session.refill(liters, full, tank) },
+        onMarkFull = { monitor.value.session.markFull(it) },
+        onTank = { monitor.value.session.setTankFuel(it) },
+        onUndo = { monitor.value.session.undoRefill() },
+        averageAfter = { monitor.value.session.averageAfter(it) },
+    )
     fun saveApiKey(value: String) = container.serverConfig.save(container.serverConfig.load().copy(apiKey = value))
     fun apiKey(): String = container.serverConfig.load().apiKey
 
