@@ -75,11 +75,14 @@ func csvRow(s telemetry.Sample, zone *time.Location, extras []string) []string {
 	return row
 }
 
-// csvCell formats one signal, leaving the cell empty when the sample does not have it.
+// csvCell formats one signal, with codes by name, leaving the cell empty when the sample does not have it.
 func csvCell(s telemetry.Sample, key string) string {
 	v, ok := s.V[key]
 	if !ok {
 		return ""
+	}
+	if name, coded := telemetry.CodeName(key, v); coded {
+		return name
 	}
 	return strconv.FormatFloat(v, 'f', -1, 64)
 }
