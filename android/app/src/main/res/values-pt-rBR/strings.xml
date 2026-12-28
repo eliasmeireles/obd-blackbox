@@ -9,6 +9,7 @@
     <string name="msg_a_ponte_encerrou_a_conexao">"a ponte encerrou a conexão"</string>
     <string name="msg_diagnostico_lido">"diagnóstico lido"</string>
     <string name="msg_codigos_apagados_a_central_confirmou">"códigos apagados; a central confirmou"</string>
+    <string name="msg_codigos_apagados_mas_a_leitura_depois_nao_foi_guardada">"códigos apagados, mas não foi possível guardar a leitura feita depois"</string>
     <string name="msg_tempo_esgotado">"tempo esgotado"</string>
     <string name="msg_bluetooth_classico">"Bluetooth clássico"</string>
     <string name="msg_bluetooth_ble">"Bluetooth BLE"</string>

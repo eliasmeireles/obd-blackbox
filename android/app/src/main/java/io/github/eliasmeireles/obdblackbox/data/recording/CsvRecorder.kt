@@ -5,6 +5,7 @@ import java.io.Writer
 class CsvRecorder(
     override val name: String,
     private val writer: Writer,
+    private val diagnostics: DiagnosticFile,
     private val format: CsvFormat = CsvFormat(),
 ) : SessionRecorder {
     private var rowsSinceFlush = 0
@@ -25,6 +26,8 @@ class CsvRecorder(
             rowsSinceFlush = 0
         }
     }
+
+    override fun recordDiagnostic(json: String) = diagnostics.append(json)
 
     override fun close() = writer.close()
 

@@ -64,6 +64,9 @@ class BridgeSource(
 
     @Volatile private var connection: BridgeConnection? = null
 
+    /** Whether the latest reading was stored; it comes right before the OK of the command that asked for it. */
+    @Volatile private var latestSaved = true
+
     /**
      * Reconnects forever. Failed attempts in a row wait longer, up to [MAX_RETRY_DELAY_MS], so a parked car (adapter
      * off) does not keep the radio busy all night; a session that reached the bridge resets the wait.
@@ -121,14 +124,29 @@ class BridgeSource(
 
     override suspend fun requestDiagnostics(): DiagnosticResult = commands.execute(BridgeProtocol.DIAG, text(R.string.msg_diagnostico_lido))
 
-    override suspend fun clearDtcs(): DiagnosticResult = commands.execute(BridgeProtocol.CLEAR_DTCS, text(R.string.msg_codigos_apagados_a_central_confirmou))
+    /** An external bridge clears without waiting for the app, so a reading is stored here before asking it to. */
+    override suspend fun clearDtcs(): DiagnosticResult {
+        if (connection !is BeforeClearPersistence) requestDiagnostics().let { if (!it.ok) return it }
+        return commands.execute(BridgeProtocol.CLEAR_DTCS, text(R.string.msg_codigos_apagados_a_central_confirmou))
+    }
 
     private fun onDiagnostic(reading: ReceivedDiagnostic, locallySaved: Boolean) {
-        if (!(locallySaved && reading.snapshot.reason == "before_clear")) saveDiagnostic(reading)
+        latestSaved = (locallySaved && reading.snapshot.reason == "before_clear") || save(reading)
         _diagnostics.value = reading
         val snapshot = reading.snapshot
         _dtcs.value = DtcReading(snapshot.stored.orEmpty(), snapshot.pending.orEmpty(), snapshot.t)
         log.log(LogLevel.INFO, "diag", "${snapshot.reason}: stored=${snapshot.stored}, pending=${snapshot.pending}, permanent=${snapshot.permanent}")
+    }
+
+    /** A full phone must not drop the link to the car. The log gets no details of the reading: it carries the VIN. */
+    private fun save(reading: ReceivedDiagnostic): Boolean = runCatching { saveDiagnostic(reading) }
+        .onFailure { log.log(LogLevel.ERROR, "diag", "${reading.snapshot.reason}: could not be saved (${it.javaClass.simpleName})") }
+        .isSuccess
+
+    private fun resultOf(command: String): DiagnosticResult = when {
+        latestSaved -> DiagnosticResult(true, "")
+        command == BridgeProtocol.CLEAR_DTCS -> DiagnosticResult(false, text(R.string.msg_codigos_apagados_mas_a_leitura_depois_nao_foi_guardada))
+        else -> DiagnosticResult(false, text(R.string.msg_nao_foi_possivel_guardar_o_diagnostico))
     }
 
     private suspend fun readUntilClosed(link: BridgeConnection, emit: suspend (VehicleSnapshot) -> Unit) {
@@ -136,7 +154,7 @@ class BridgeSource(
             val line = link.readLine() ?: return
             when (val message = BridgeProtocol.parse(line)) {
                 is BridgeMessage.Diagnostics -> onDiagnostic(message.reading, link is BeforeClearPersistence)
-                is BridgeMessage.Ok -> commands.complete(message.command, DiagnosticResult(true, ""))
+                is BridgeMessage.Ok -> commands.complete(message.command, resultOf(message.command))
                 is BridgeMessage.Err -> commands.complete(message.command, DiagnosticResult(false, message.reason))
                 is BridgeMessage.Hello -> onHello(link, message)
                 is BridgeMessage.Sample -> emit(snapshotOf(message))

@@ -97,7 +97,9 @@ Unavailable scalar fields are omitted; clients must distinguish unavailable data
 `DTC CLEAR` reads and saves a snapshot with reason `before_clear`, sends it as `DIAG <json>`, runs OBD mode 04,
 and sends a second snapshot with reason `after_clear` before `OK DTC CLEAR` or `ERR DTC CLEAR <reason>`.
 If the first snapshot cannot be read or saved, mode 04 is **never** sent. The Android in-process ELM bridge
-saves that snapshot durably in its upload queue before mode 04; upload can complete later when connectivity returns.
+saves that snapshot durably before mode 04, in `<recording>.diagnostics.jsonl` next to the session CSV and, when a
+server is configured, in the upload queue; upload can complete later when connectivity returns. With an external
+bridge the app first requests `DIAG` and stores the reply, and only then sends `DTC CLEAR`.
 A refusal still produces an `after_clear` snapshot when the ECU is reachable. Reasons are human-readable text
 in the app language, for example `the ECU only clears with the ignition on and the engine off`.
 
