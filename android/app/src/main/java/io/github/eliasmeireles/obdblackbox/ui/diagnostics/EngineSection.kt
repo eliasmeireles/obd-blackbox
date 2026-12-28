@@ -48,6 +48,11 @@ internal fun LazyListScope.engineSection(engine: EngineDiagnostics, connected: B
         item { ValueRow(text(R.string.msg_diagnostico), text(R.string.msg_aguardando_leitura_da_central), "") }
         return
     }
+    diagnosticRows(snapshot)
+}
+
+/** Everything one ECU reading holds; also used for the readings stored with a trip. */
+internal fun LazyListScope.diagnosticRows(snapshot: DiagnosticSnapshot) {
     item { ValueRow(text(R.string.msg_leitura), readingTime.format(Instant.ofEpochMilli(snapshot.t)), "") }
     item { ValueRow(text(R.string.msg_luz_da_injecao), when (snapshot.milOn) { true -> text(R.string.msg_acesa); false -> text(R.string.msg_apagada); null -> text(R.string.msg_nao_informada) }, "") }
     item { ValueRow(text(R.string.msg_quantidade_de_codigos), snapshot.dtcCount?.toString() ?: text(R.string.msg_nao_informada), "") }

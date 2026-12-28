@@ -24,6 +24,8 @@ import io.github.eliasmeireles.obdblackbox.data.logs.CompositeElmTrace
 import io.github.eliasmeireles.obdblackbox.data.logs.LogLevel
 import io.github.eliasmeireles.obdblackbox.data.logs.RemoteElmTrace
 import io.github.eliasmeireles.obdblackbox.data.logs.RemoteLog
+import io.github.eliasmeireles.obdblackbox.data.trips.TripFiles
+import io.github.eliasmeireles.obdblackbox.data.trips.TripSharing
 import io.github.eliasmeireles.obdblackbox.data.video.BlackBoxController
 import io.github.eliasmeireles.obdblackbox.data.video.RecentRecordings
 import io.github.eliasmeireles.obdblackbox.data.video.SavedVideos
@@ -97,6 +99,8 @@ class AppContainer(context: Context) {
     val alertNotifications = AlertNotifications(appContext)
     private val alertGate = CriticalAlertGate()
     val savedVideos = SavedVideos(appContext)
+    val trips = TripFiles(logsDirectory, File(context.cacheDir, "trips"))
+    val tripSharing = TripSharing(appContext)
     val recentRecordings = RecentRecordings(appContext)
     val adapters = AdapterFinder(appContext)
     private val elmTrace: ElmTrace = CompositeElmTrace(FileElmTrace(logsDirectory), RemoteElmTrace(log))

@@ -85,7 +85,7 @@ class MonitorSession(
     fun recordingSession(): SessionInfo {
         val kind = source.currentKind()
         val now = clock()
-        val newTrip = now - lastActivityAt > TRIP_GAP_MS
+        val newTrip = now - lastActivityAt > TripStats.TRIP_GAP_MS
         lastActivityAt = now
         if (recorder == null || recorderKind != kind || newTrip) {
             // Forgotten first: if the next one cannot be opened (full phone), a later reading tries again.
@@ -113,6 +113,7 @@ class MonitorSession(
         closeRecorder()
         recording = null
         recorderKind = null
+        _state.update { it.copy(recordingName = null) }
     }
 
     private fun closeRecorder() {
@@ -131,7 +132,7 @@ class MonitorSession(
 
     /**
      * Collects the source. A recording session (CSV + upload) opens at the first sample or diagnostic, and a new
-     * one is opened after a pause longer than [TRIP_GAP_MS] (another trip) or whenever the data kind changes, so
+     * one is opened after a pause longer than [TripStats.TRIP_GAP_MS] (another trip) or whenever the data kind changes, so
      * simulated and real samples never share a session.
      */
     fun start() {
@@ -241,8 +242,5 @@ class MonitorSession(
     private companion object {
         /** A reading this recent means samples are flowing and a mark can wait for the next one. */
         const val LIVE_READING_MS = 3_000L
-
-        /** Longer without the car answering is another trip; shorter is a Bluetooth drop or a quick stop. */
-        const val TRIP_GAP_MS = 5 * 60_000L
     }
 }
