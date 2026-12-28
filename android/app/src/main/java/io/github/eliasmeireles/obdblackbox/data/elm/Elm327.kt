@@ -25,6 +25,9 @@ class Elm327(
     /** CAN reply ID of the engine ECU, when the adapter could be told to keep only its replies. */
     val engineEcu: String? get() = engineId
 
+    /** Runs before each OBD request, so a long sequence of them can let other readings in. */
+    var beforeRequest: (() -> Unit)? = null
+
     /** OBD protocol number the adapter found (`ATDPN`, e.g. "7" = ISO 15765-4 CAN 29-bit 500 kbit/s). */
     var protocol: String? = null
         private set
@@ -147,6 +150,7 @@ class Elm327(
     }
 
     fun obd(request: String, timeoutMs: Long = OBD_TIMEOUT_MS): ObdReply {
+        beforeRequest?.invoke()
         val reply = ElmResponse.obd(send(request, timeoutMs))
         if (reply.ok || reply.error?.startsWith(text(R.string.msg_recusado_pela_central).trimEnd()) == true) link.onEcuAnswer()
         return reply

@@ -4,6 +4,7 @@ import io.github.eliasmeireles.obdblackbox.i18n.text
 import io.github.eliasmeireles.obdblackbox.domain.vehicle.VehicleProfile
 import io.github.eliasmeireles.obdblackbox.data.SourceKind
 import io.github.eliasmeireles.obdblackbox.data.VehicleDataSource
+import io.github.eliasmeireles.obdblackbox.data.bridge.DiagnosticsReader
 import io.github.eliasmeireles.obdblackbox.data.currentKind
 import io.github.eliasmeireles.obdblackbox.data.logs.AppLog
 import io.github.eliasmeireles.obdblackbox.data.logs.LogLevel
@@ -34,6 +35,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 
 /** Reads the source, derives alerts/consumption/events, records every sample and exposes the live state. */
 class MonitorSession(
@@ -67,7 +69,8 @@ class MonitorSession(
     /** When the car last gave a reading with data or a diagnostic (app clock): a long silence ends the trip. */
     private var lastActivityAt = 0L
     private var stallDetector = StallDetector()
-    private var job: Job? = null
+    private val eventDiagnostics = EventDiagnostics(source as? DiagnosticsReader)
+    @Volatile private var job: Job? = null
     private var recorder: SessionRecorder? = null
     private var recorderKind: SourceKind? = null
     private var recording: SessionInfo? = null
@@ -83,6 +86,7 @@ class MonitorSession(
             // Forgotten first: if the next one cannot be opened (full phone), a later reading tries again.
             closeRecorder()
             stallDetector = StallDetector()
+            eventDiagnostics.clear()
             recording = SessionInfo(newId(), kind, now, vehicle.name.ifBlank { text(R.string.my_car) })
             recorder = recorders.create(recording!!).also { opened ->
                 _state.update { it.copy(recordingName = opened.name, sourceKind = kind, trip = TripStats(), eventCount = 0) }
@@ -96,7 +100,7 @@ class MonitorSession(
     @Synchronized
     fun recordDiagnostic(json: String) {
         recordingSession()
-        recorder!!.recordDiagnostic(json)
+        eventDiagnostics.store(json, recorder!!::recordDiagnostic)
     }
 
     @Synchronized
@@ -152,7 +156,12 @@ class MonitorSession(
         }
         val event = RecordedEvent("marca_${_state.value.eventCount + 1}", now, automatic = false)
         _state.update { it.copy(eventCount = it.eventCount + 1, lastEvent = event) }
+        announce(event)
+    }
+
+    private fun announce(event: RecordedEvent) {
         onEvent(event)
+        job?.let { eventDiagnostics.onEvent(event, scope + it + ioDispatcher) }
     }
 
     fun stop() {
@@ -176,7 +185,7 @@ class MonitorSession(
         val row = TelemetryRow(snapshot, lph, alerts, event, range.litersLeft, range.rangeKm)
         // Losing the recording must not stop the dashboard, the events or the video.
         reportRecording(openFailure ?: runCatching { recorder!!.record(row) }.exceptionOrNull())
-        event?.let(onEvent)
+        event?.let(::announce)
         _state.update { current ->
             current.copy(
                 snapshot = snapshot,

@@ -1,10 +1,10 @@
 import { t, locale } from './i18n.js';
 import { request, post } from './api.js';
-import { $, date, empty } from './format.js';
+import { $, date, empty, eventName } from './format.js';
 import { describeDTC } from './dtc.js';
 import { signal, measured, valueText } from './values.js';
 import { deviceQuery } from './devices.js';
-const reasons = () => ({ connect: t('reason_connect'), manual: t('reason_manual'), before_clear: t('reason_before'), after_clear: t('reason_after') });
+const reasons = () => ({ connect: t('reason_connect'), manual: t('reason_manual'), before_clear: t('reason_before'), after_clear: t('reason_after'), event: t('reason_event') });
 const monitors = () => ({ misfire: t('monitor_misfire'), fuel_system: t('fuel_system'), components: t('monitor_components'), catalyst: t('monitor_catalyst'), heated_catalyst: t('monitor_heated_catalyst'), evap: t('monitor_evap'), secondary_air: t('monitor_air'), ac_refrigerant: t('monitor_ac'), o2_sensor: t('monitor_o2'), o2_heater: t('monitor_o2_heater'), egr: t('monitor_egr') });
 const fuelSystems = () => ({ engine_off: t('fuel_off'), open_loop_cold: t('fuel_cold'), closed_loop: t('fuel_closed'), open_loop_load: t('fuel_load'), open_loop_fault: t('fuel_fault'), closed_loop_fault: t('fuel_closed_fault') });
 function node(tag, text, className = '') {
@@ -31,6 +31,9 @@ export function createCar() {
   function show(entry) {
     const data = entry.data || {};
     $('car-time').textContent = `${date(entry.t, true)} · ${reasons()[data.reason] || valueText(data.reason)}`;
+    const events = (Array.isArray(data.events) ? data.events : []).map(event => t('event_at', { name: eventName(event), time: date(event.t) }));
+    $('car-events').textContent = events.length ? t('reading_events', { events: events.join(' · ') }) : '';
+    $('car-events').hidden = !events.length;
     $('car-mil').textContent = data.mil_on === true ? t('mil_on') : data.mil_on === false ? t('mil_off') : t('mil_unknown');
     $('car-mil').className = data.mil_on === true ? 'alert-banner critical' : 'alert-banner';
     $('car-count').textContent = t('dtc_count', { count: valueText(data.dtc_count) });

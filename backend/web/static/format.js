@@ -21,7 +21,7 @@ export const source = value => t({ sim: 'source_sim', obd: 'source_obd' }[value]
 export function empty(target, message) {
   const p = document.createElement('p'); p.className = 'empty'; p.textContent = message; target.replaceChildren(p);
 }
-export function eventName(event) { return event.automatic ? t('automatic_event') : (event.label || t('event')); }
+export function eventName(event) { return event.label?.startsWith('desligado_pela_chave') ? t('key_off_event') : event.automatic ? t('automatic_event') : (event.label || t('event')); }
 export function eventRows(target, events) {
   if (!events.length) return empty(target, t('no_events'));
   target.replaceChildren(...events.map(event => {
