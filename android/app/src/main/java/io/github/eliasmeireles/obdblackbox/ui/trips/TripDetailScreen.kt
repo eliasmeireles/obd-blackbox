@@ -171,6 +171,7 @@ private fun DiagnosticCard(reading: DiagnosticSnapshot, expanded: Boolean, onTog
 private fun reasonName(reason: String): String = when (reason) {
     "connect" -> text(R.string.trip_reason_connect)
     "manual" -> text(R.string.trip_reason_manual)
+    "event" -> text(R.string.trip_reason_event)
     "before_clear" -> text(R.string.trip_reason_before_clear)
     "after_clear" -> text(R.string.trip_reason_after_clear)
     else -> reason.replace('_', ' ')

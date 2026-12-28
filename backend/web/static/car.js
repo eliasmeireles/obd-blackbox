@@ -1,12 +1,12 @@
 import { t, locale } from './i18n.js';
 import { request, post } from './api.js';
-import { $, date, empty } from './format.js';
+import { $, date, empty, eventName } from './format.js';
 import { describeDTC } from './dtc.js';
 import { signal, measured, valueText } from './values.js';
 import { deviceQuery } from './devices.js';
-const reasons = () => ({ connect: t('reason_connect'), manual: t('reason_manual'), before_clear: t('reason_before'), after_clear: t('reason_after') });
+const reasons = () => ({ connect: t('reason_connect'), manual: t('reason_manual'), before_clear: t('reason_before'), after_clear: t('reason_after'), event: t('reason_event') });
 const monitors = () => ({ misfire: t('monitor_misfire'), fuel_system: t('fuel_system'), components: t('monitor_components'), catalyst: t('monitor_catalyst'), heated_catalyst: t('monitor_heated_catalyst'), evap: t('monitor_evap'), secondary_air: t('monitor_air'), ac_refrigerant: t('monitor_ac'), o2_sensor: t('monitor_o2'), o2_heater: t('monitor_o2_heater'), egr: t('monitor_egr') });
-const fuelSystems = () => ({ open_loop_cold: t('fuel_cold'), closed_loop: t('fuel_closed'), open_loop_load: t('fuel_load'), open_loop_fault: t('fuel_fault'), closed_loop_fault: t('fuel_closed_fault') });
+const fuelSystems = () => ({ engine_off: t('fuel_off'), open_loop_cold: t('fuel_cold'), closed_loop: t('fuel_closed'), open_loop_load: t('fuel_load'), open_loop_fault: t('fuel_fault'), closed_loop_fault: t('fuel_closed_fault') });
 function node(tag, text, className = '') {
   const element = document.createElement(tag); element.textContent = text; element.className = className; return element;
 }
@@ -31,6 +31,9 @@ export function createCar() {
   function show(entry) {
     const data = entry.data || {};
     $('car-time').textContent = `${date(entry.t, true)} · ${reasons()[data.reason] || valueText(data.reason)}`;
+    const events = (Array.isArray(data.events) ? data.events : []).map(event => t('event_at', { name: eventName(event), time: date(event.t) }));
+    $('car-events').textContent = events.length ? t('reading_events', { events: events.join(' · ') }) : '';
+    $('car-events').hidden = !events.length;
     $('car-mil').textContent = data.mil_on === true ? t('mil_on') : data.mil_on === false ? t('mil_off') : t('mil_unknown');
     $('car-mil').className = data.mil_on === true ? 'alert-banner critical' : 'alert-banner';
     $('car-count').textContent = t('dtc_count', { count: valueText(data.dtc_count) });
@@ -42,9 +45,11 @@ export function createCar() {
     if (!codeRows.length) { codes.replaceChildren(node('h3', t('trouble_codes')), node('p', data.dtcs ? t('no_codes') : t('codes_unavailable'), 'muted')); }
     const freeze = table(t('freeze_frame'), [t('signal'), t('value')], valueRows(data.freeze_frame?.values));
     freeze.prepend(node('p', t('freeze_reading', { time: date(entry.t, true), code: valueText(data.freeze_frame?.dtc) }), 'muted small'));
-    const readiness = table(t('readiness'), [t('monitor'), t('available_question'), t('complete_question')], (Array.isArray(data.monitors) ? data.monitors : []).map(monitor => [Object.hasOwn(monitors(), monitor.name) ? monitors()[monitor.name] : valueText(monitor.name), valueText(monitor.available), valueText(monitor.complete)]));
-    const identification = table(t('identification'), [t('field'), t('value')], [[t('vin'), data.vin], [t('calibration'), data.calibration_id], [t('ecu_name'), data.ecu_name], [t('ecu_id'), data.ecu_id], [t('protocol'), data.protocol], [t('adapter'), data.adapter], [t('supported_pids'), Array.isArray(data.supported_pids) ? data.supported_pids.join(', ') : data.supported_pids], [t('fuel_system'), Object.hasOwn(fuelSystems(), data.fuel_system) ? fuelSystems()[data.fuel_system] : data.fuel_system]].map(([key, value]) => [key, valueText(value)]));
-    $('car-detail').replaceChildren(codes, freeze, readiness, identification, table(t('other_readings'), [t('signal'), t('value')], valueRows(data.values)));
+    const monitorRows = list => (Array.isArray(list) ? list : []).map(monitor => [Object.hasOwn(monitors(), monitor.name) ? monitors()[monitor.name] : valueText(monitor.name), valueText(monitor.available), valueText(monitor.complete)]);
+    const readiness = [table(t('readiness'), [t('monitor'), t('available_question'), t('complete_question')], monitorRows(data.monitors))];
+    if (data.cycle_monitors?.length) readiness.push(table(t('cycle_readiness'), [t('monitor'), t('enabled_question'), t('complete_question')], monitorRows(data.cycle_monitors)));
+    const identification = table(t('identification'), [t('field'), t('value')], [[t('vin'), data.vin], [t('calibration'), data.calibration_id], [t('ecu_name'), data.ecu_name], [t('ecu_id'), data.ecu_id], [t('protocol'), data.protocol], [t('adapter'), data.adapter], [t('supported_pids'), Array.isArray(data.supported_pids) ? data.supported_pids.join(', ') : data.supported_pids], [t('signal_fuel_system'), Object.hasOwn(fuelSystems(), data.fuel_system) ? fuelSystems()[data.fuel_system] : data.fuel_system]].map(([key, value]) => [key, valueText(value)]));
+    $('car-detail').replaceChildren(codes, freeze, ...readiness, identification, table(t('other_readings'), [t('signal'), t('value')], valueRows(data.values)));
     $('car-summary').hidden = false;
     for (const [index, button] of [...$('car-history').children].entries()) button.setAttribute('aria-pressed', String(snapshots[index] === entry));
   }

@@ -50,4 +50,15 @@ class CsvRecorderTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
         assertEquals("IDLE_DROP", cell("alerts"))
         assertEquals("marca_1", cell("event"))
     }
+
+    @Test fun `codes are written by name and unknown codes as numbers`() {
+        val columns = format.header.split(",")
+        fun cell(name: String, vararg values: Pair<Signal, Double>) =
+            format.line(TelemetryRow(snapshot(*values), null, emptyList(), null)).split(",")[columns.indexOf(name)]
+        assertEquals("closed_loop", cell("fuel_system", Signal.FUEL_SYSTEM to 2.0))
+        assertEquals("ethanol", cell("fuel_type", Signal.FUEL_TYPE to 3.0))
+        assertEquals("99.0", cell("fuel_type", Signal.FUEL_TYPE to 99.0))
+        assertEquals("", cell("fuel_system"))
+        assertEquals("123456.70", cell("odometer_km", Signal.ODOMETER to 123456.7))
+    }
 }

@@ -53,6 +53,13 @@ class Trip(
         return if (count == 0) null else SignalStats(min, sum / count, max)
     }
 
+    /** For a signal that is a code: the part of its readings (0 to 1) with each value, the most common first. */
+    fun shares(signal: Signal, rows: IntRange = this.rows): List<Pair<Float, Double>> {
+        val counts = rows.map { signals.getValue(signal)[it] }.filterNot { it.isNaN() }.groupingBy { it }.eachCount()
+        val total = counts.values.sum()
+        return counts.entries.sortedByDescending { it.value }.map { (value, count) -> value to count.toDouble() / total }
+    }
+
     /** The reading shown at [fraction] (0 to 1) of the width of a chart of [rows]. */
     fun rowAt(fraction: Float, rows: IntRange = this.rows): Int {
         val target = positions[rows.first] + ((positions[rows.last] - positions[rows.first]) * fraction.toDouble()).toLong()

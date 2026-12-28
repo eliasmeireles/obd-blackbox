@@ -52,6 +52,12 @@ class TripCsvTest : ResourceTest() {
         assertEquals(1, trip.events.size)
     }
 
+    @Test fun `states written by name are read back`() {
+        val states = listOf(2.0, 2.0, 4.0, 2.0)
+        val trip = read(csv(*Array(4) { format.line(TelemetryRow(snapshot(Signal.FUEL_SYSTEM to states[it], at = T0 + it * 1_000L), null, emptyList(), null)) }))
+        assertEquals(listOf(2f to 0.75, 4f to 0.25), trip.shares(Signal.FUEL_SYSTEM))
+    }
+
     @Test fun `long pauses are skipped but the readings stay in order`() {
         val day = 86_400_000L
         val trip = read(csv(line(T0, 900.0), line(T0 + 1_000, 900.0), line(T0 + day, 900.0, event = "marca_1"), line(T0 + day + 1_000, 900.0)))

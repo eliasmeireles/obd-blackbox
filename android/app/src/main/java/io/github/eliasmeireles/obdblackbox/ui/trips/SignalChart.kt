@@ -2,12 +2,14 @@ package io.github.eliasmeireles.obdblackbox.ui.trips
 
 import io.github.eliasmeireles.obdblackbox.R
 import io.github.eliasmeireles.obdblackbox.domain.Signal
+import io.github.eliasmeireles.obdblackbox.domain.SignalCodes
 import io.github.eliasmeireles.obdblackbox.domain.format.formatPt
 import io.github.eliasmeireles.obdblackbox.domain.trip.Trip
 import io.github.eliasmeireles.obdblackbox.domain.trip.TripEvent
 import io.github.eliasmeireles.obdblackbox.domain.trip.chartLines
 import io.github.eliasmeireles.obdblackbox.i18n.TextResources
 import io.github.eliasmeireles.obdblackbox.i18n.text
+import io.github.eliasmeireles.obdblackbox.ui.diagnostics.DiagnosticLabels
 import io.github.eliasmeireles.obdblackbox.ui.theme.AppColors
 import io.github.eliasmeireles.obdblackbox.ui.theme.TabularNumbers
 import androidx.compose.foundation.background
@@ -53,6 +55,13 @@ internal fun SignalChart(trip: Trip, signal: Signal, rows: IntRange, modifier: M
         }
         if (stats == null) {
             Text(text(R.string.trip_no_chart), color = AppColors.Muted, fontSize = 13.sp)
+            return@Column
+        }
+        if (SignalCodes.isCode(signal)) {
+            remember(trip, signal, rows) { trip.shares(signal, rows) }.forEach { (code, share) ->
+                val percent = if (share < 0.01) "<1" else (share * 100).formatPt(0)
+                Text("${DiagnosticLabels.reading(signal.csvColumn, code.toDouble(), 0)} · $percent%", color = AppColors.Text, fontSize = 14.sp)
+            }
             return@Column
         }
         fun shown(value: Double) = value.formatPt(signal.decimals)

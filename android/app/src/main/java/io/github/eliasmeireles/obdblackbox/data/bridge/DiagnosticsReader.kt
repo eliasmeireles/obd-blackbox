@@ -7,6 +7,7 @@ data class DiagnosticResult(val ok: Boolean, val message: String)
 
 interface DiagnosticsReader {
     val diagnostics: StateFlow<ReceivedDiagnostic?>
-    suspend fun requestDiagnostics(): DiagnosticResult
+    /** [reason] is kept in the reading; null leaves the default, `manual`. */
+    suspend fun requestDiagnostics(reason: String? = null): DiagnosticResult
     suspend fun clearDtcs(): DiagnosticResult
 }

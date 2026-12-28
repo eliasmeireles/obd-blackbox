@@ -37,6 +37,12 @@ ENCODERS: dict[str, Callable[[float], str]] = {
     "42": _voltage,
     "49": lambda v: _single(v * 255 / 100),
     "4C": lambda v: _single(v * 255 / 100),
+    "03": lambda v: f"{_byte(v):02X}00",
+    "1F": lambda v: f"{max(0, min(65535, round(v))):04X}",
+    "33": _single,
+    "45": lambda v: _single(v * 255 / 100),
+    "47": lambda v: _single(v * 255 / 100),
+    "4A": lambda v: _single(v * 255 / 100),
 }
 
 

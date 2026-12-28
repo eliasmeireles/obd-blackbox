@@ -1,6 +1,7 @@
 package io.github.eliasmeireles.obdblackbox.data.trips
 
 import io.github.eliasmeireles.obdblackbox.domain.Signal
+import io.github.eliasmeireles.obdblackbox.domain.SignalCodes
 import io.github.eliasmeireles.obdblackbox.domain.trip.Trip
 import io.github.eliasmeireles.obdblackbox.domain.trip.TripEvent
 import io.github.eliasmeireles.obdblackbox.domain.trip.TripStats
@@ -57,7 +58,7 @@ object TripCsv {
 
         fun set(row: Int, cell: String) {
             if (row == values.size) values = values.copyOf(row * 2)
-            val value = cell.toFloatOrNull()?.takeIf { it.isFinite() }
+            val value = (cell.toFloatOrNull() ?: SignalCodes.code(signal, cell)?.toFloat())?.takeIf { it.isFinite() }
             values[row] = value ?: Float.NaN
             if (value != null) hasValues = true
         }
