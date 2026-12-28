@@ -8,7 +8,7 @@ class CompositeRecorder(private val recorders: List<SessionRecorder>) : SessionR
 
     override val name: String = recorders.first().name
 
-    override fun record(row: TelemetryRow) = recorders.forEach { it.record(row) }
+    override fun record(row: TelemetryRow) = attemptAll { it.record(row) }
 
     override fun recordDiagnostic(json: String) = attemptAll { it.recordDiagnostic(json) }
 

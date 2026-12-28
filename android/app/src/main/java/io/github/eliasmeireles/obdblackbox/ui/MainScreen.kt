@@ -93,6 +93,7 @@ fun MainScreen(
             MainMenu(tab, onScreen = { tab = it }, actions = actions, videoCount = videos.size)
         }
         AlertBanner(state.alerts)
+        state.recordingProblem?.let { RecordingProblemBanner(it) }
         // Viagens has screens inside it, so it draws its own header.
         if (tab != Tab.DASHBOARD && tab != Tab.TRIPS) ScreenHeader(text(R.string.msg_painel_298), tab.label) { tab = Tab.DASHBOARD }
         Box(Modifier.weight(1f).fillMaxWidth()) {

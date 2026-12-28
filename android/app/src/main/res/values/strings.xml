@@ -587,6 +587,8 @@
     <string name="unit_pressure">kPa</string>
     <string name="unit_degrees">°</string>
     <string name="unit_percent">%</string>
+    <string name="recording_problem_no_space">"Recording problem: the phone is full. Free up space to record again."</string>
+    <string name="recording_problem_other">"Could not save the readings on this phone. Trying again."</string>
     <string name="unit_none"></string>
     <string name="unit_lambda">λ</string>
     <string name="unit_air_flow">g/s</string>

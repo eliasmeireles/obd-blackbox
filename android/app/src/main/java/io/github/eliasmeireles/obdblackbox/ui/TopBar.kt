@@ -59,7 +59,7 @@ fun TopBar(
             Text(text(R.string.msg_rec_value, (shortElapsed(video.elapsedMs)).toString()), color = AppColors.Critical, fontSize = 11.sp, style = TabularNumbers, maxLines = 1)
         } else if (state.recordingName != null) {
             Spacer(Modifier.width(12.dp))
-            Dot(AppColors.Critical, 8.dp)
+            Dot(if (state.recordingProblem == null) AppColors.Critical else AppColors.Muted, 8.dp)
             Spacer(Modifier.width(6.dp))
             Text(elapsed(state.trip.elapsedMs), color = AppColors.Muted, fontSize = 13.sp, style = TabularNumbers)
         }

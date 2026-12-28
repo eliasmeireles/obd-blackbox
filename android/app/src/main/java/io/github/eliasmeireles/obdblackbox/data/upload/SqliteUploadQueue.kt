@@ -32,7 +32,7 @@ class SqliteUploadQueue(context: Context) : UploadQueue {
             put("t", timestampMs)
             put("json", json)
         }
-        db.insert("samples", null, values)
+        db.insertOrThrow("samples", null, values)
     }
 
     override fun unregisteredSessions(): List<SessionInfo> =
