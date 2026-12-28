@@ -89,7 +89,7 @@ Only `DIAG` message lines may contain up to **8192 bytes** (including the `DIAG 
 other message lines retain the 512-byte limit. Snapshot JSON uses UTF-8; receivers preserve unknown fields.
 
 The JSON snapshot contains `t` (Unix milliseconds), `reason`, `adapter`, `protocol`, `ecu_id`, `vin`,
-`calibration_id`, `ecu_name`, `mil_on`, `dtc_count`, `monitors` (objects with `name`, `available`, `complete`),
+`calibration_id`, `ecu_name`, `mil_on`, `dtc_count`, `monitors` and `cycle_monitors` (objects with `name`, `available`, `complete`),
 `fuel_system`, `supported_pids` (hex strings), `values` (numeric values by signal key), `dtcs`
 (with `stored`, `pending`, `permanent` arrays), and optional `freeze_frame` (`dtc`, `values`).
 Unavailable scalar fields are omitted; clients must distinguish unavailable data from a confirmed negative result.
