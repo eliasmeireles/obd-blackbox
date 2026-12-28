@@ -7,8 +7,11 @@ import io.github.eliasmeireles.obdblackbox.data.bridge.DiagnosticsReader
 import io.github.eliasmeireles.obdblackbox.data.bridge.DiagnosticResult
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import io.github.eliasmeireles.obdblackbox.data.IdleSource
+import io.github.eliasmeireles.obdblackbox.data.fuel.PreferencesFuelAdjustmentStore
 import io.github.eliasmeireles.obdblackbox.data.fuel.PreferencesFuelHistoryStore
+import io.github.eliasmeireles.obdblackbox.data.SourceKind
 import io.github.eliasmeireles.obdblackbox.data.SourceStatus
 import io.github.eliasmeireles.obdblackbox.data.VehicleDataSource
 import io.github.eliasmeireles.obdblackbox.data.bridge.BridgeSource
@@ -21,6 +24,8 @@ import io.github.eliasmeireles.obdblackbox.data.logs.CompositeElmTrace
 import io.github.eliasmeireles.obdblackbox.data.logs.LogLevel
 import io.github.eliasmeireles.obdblackbox.data.logs.RemoteElmTrace
 import io.github.eliasmeireles.obdblackbox.data.logs.RemoteLog
+import io.github.eliasmeireles.obdblackbox.data.trips.TripFiles
+import io.github.eliasmeireles.obdblackbox.data.trips.TripSharing
 import io.github.eliasmeireles.obdblackbox.data.video.BlackBoxController
 import io.github.eliasmeireles.obdblackbox.data.video.RecentRecordings
 import io.github.eliasmeireles.obdblackbox.data.video.SavedVideos
@@ -43,6 +48,9 @@ import io.github.eliasmeireles.obdblackbox.data.upload.Uploader
 import io.github.eliasmeireles.obdblackbox.data.vehicle.VehicleProfileStore
 import io.github.eliasmeireles.obdblackbox.domain.vehicle.VehicleProfile
 import io.github.eliasmeireles.obdblackbox.data.upload.WebSocketMonitorApiClient
+import io.github.eliasmeireles.obdblackbox.domain.alerts.Alert
+import io.github.eliasmeireles.obdblackbox.domain.alerts.CriticalAlertGate
+import io.github.eliasmeireles.obdblackbox.service.AlertNotifications
 import io.github.eliasmeireles.obdblackbox.service.MonitorPower
 import io.github.eliasmeireles.obdblackbox.session.MonitorSession
 import io.github.eliasmeireles.obdblackbox.ui.DisplayPreferences
@@ -90,7 +98,11 @@ class AppContainer(context: Context) {
     val uploader = Uploader(queue, apiClient, serverConfig, signal = uploadSignal, enabled = uploadPolicy.enabled, log = log)
     val power = MonitorPower(appContext, log) { sourceConfig.load().bluetooth?.address }
     val blackBox = BlackBoxController()
+    val alertNotifications = AlertNotifications(appContext)
+    private val alertGate = CriticalAlertGate()
     val savedVideos = SavedVideos(appContext)
+    val trips = TripFiles(logsDirectory, File(context.cacheDir, "trips"))
+    val tripSharing = TripSharing(appContext)
     val recentRecordings = RecentRecordings(appContext)
     val adapters = AdapterFinder(appContext)
     private val elmTrace: ElmTrace = CompositeElmTrace(FileElmTrace(logsDirectory), RemoteElmTrace(log))
@@ -184,8 +196,21 @@ class AppContainer(context: Context) {
         lateinit var session: MonitorSession
         val source = createSource(config) { reading -> session.recordDiagnostic(reading.json) }
         val profile = vehicle.load()
-        session = MonitorSession(source, recorders, scope, vehicle = profile, fuelHistoryStore = PreferencesFuelHistoryStore(appContext, profile.historyKey), onEvent = blackBox::protect)
+        session = MonitorSession(source, recorders, scope, vehicle = profile,
+            fuelHistoryStore = PreferencesFuelHistoryStore(appContext, profile.historyKey),
+            fuelAdjustmentStore = PreferencesFuelAdjustmentStore(appContext, profile.adjustmentKey),
+            onEvent = blackBox::protect, onAlerts = ::soundAlerts, log = log)
         return Monitor(config, source, session)
+    }
+
+    /** A failure to notify is only logged: it must not stop the readings. */
+    private fun soundAlerts(alerts: List<Alert>, kind: SourceKind) {
+        if (!display.alertSound.value) return
+        val simulated = kind == SourceKind.SIMULATION
+        for (alert in alertGate.due(alerts, simulated, SystemClock.elapsedRealtime())) {
+            runCatching { alertNotifications.show(alert, simulated) }
+                .onFailure { log.log(LogLevel.ERROR, "alert", "could not notify ${alert.id}: ${it.message}") }
+        }
     }
 
     private fun createSource(config: SourceConfig, save: (ReceivedDiagnostic) -> Unit): VehicleDataSource {

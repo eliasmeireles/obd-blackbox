@@ -2,6 +2,7 @@ package io.github.eliasmeireles.obdblackbox.ui
 
 import io.github.eliasmeireles.obdblackbox.i18n.AppLocales
 import io.github.eliasmeireles.obdblackbox.service.VideoNotifications
+import io.github.eliasmeireles.obdblackbox.ui.diagnostics.AlertSoundSettings
 import io.github.eliasmeireles.obdblackbox.ui.diagnostics.PreferenceSettings
 import io.github.eliasmeireles.obdblackbox.ui.diagnostics.ServerSettings
 import io.github.eliasmeireles.obdblackbox.ui.diagnostics.VehicleSettings
@@ -30,6 +31,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.eliasmeireles.obdblackbox.ObdBlackBoxApp
+import io.github.eliasmeireles.obdblackbox.ui.trips.TripActions
 import io.github.eliasmeireles.obdblackbox.ui.videos.VideoActions
 import io.github.eliasmeireles.obdblackbox.data.bridge.BluetoothTarget
 import io.github.eliasmeireles.obdblackbox.data.bridge.LinkMode
@@ -47,6 +49,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels { MainViewModel.Factory }
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     private val videoConsent = ScreenRecordingConsent(this)
+    private var alertsBlocked by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,6 +61,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val theme by viewModel.theme.collectAsStateWithLifecycle()
             val vehicle by viewModel.vehicle.collectAsStateWithLifecycle()
+            val alertSound by viewModel.alertSound.collectAsStateWithLifecycle()
             ObdBlackBoxTheme(theme) {
                 val dark = AppColors.dark
                 androidx.compose.runtime.SideEffect {
@@ -92,6 +96,7 @@ class MainActivity : ComponentActivity() {
                 val probe by viewModel.probe.collectAsStateWithLifecycle()
                 val video by viewModel.video.collectAsStateWithLifecycle()
                 val videos by viewModel.videos.collectAsStateWithLifecycle()
+                val trips by viewModel.trips.collectAsStateWithLifecycle()
                 val recent by viewModel.recent.collectAsStateWithLifecycle()
                 var showVideoNotice by rememberSaveable { mutableStateOf(false) }
                 val videoPreferences = getSharedPreferences("video_notice", MODE_PRIVATE)
@@ -116,7 +121,7 @@ class MainActivity : ComponentActivity() {
                     canReadDtcs = canReadDtcs,
                     onReadDtcs = viewModel::readDtcs,
                     server = ServerSettings(viewModel.serverUrl(), viewModel.apiKey(), viewModel::saveApiKey),
-                    vehicle = VehicleSettings(vehicle, viewModel::setVehicle),
+                    vehicle = VehicleSettings(vehicle, viewModel::setVehicle, viewModel.refuel),
                     preferences = PreferenceSettings(
                         AppLocales.current(this@MainActivity),
                         { language ->
@@ -129,6 +134,13 @@ class MainActivity : ComponentActivity() {
                             }
                             recreate()
                         }, theme, viewModel::setTheme,
+                        AlertSoundSettings(
+                            alertSound, alertsBlocked, viewModel::setAlertSound,
+                            onUnblock = {
+                                val notifications = (application as ObdBlackBoxApp).container.alertNotifications
+                                runCatching { startActivity(notifications.settingsIntent()) }
+                            },
+                        ),
                     ),
                     canSimulateStall = canSimulateStall,
                     simulation = simulation,
@@ -166,6 +178,18 @@ class MainActivity : ComponentActivity() {
                         onDeleteAllRecent = viewModel::deleteAllRecent,
                     ),
                     onMonitoringChange = { on -> if (on) MonitorService.start(this@MainActivity) else MonitorService.stop(this@MainActivity) },
+                    trips = trips,
+                    tripActions = TripActions(
+                        onRefresh = viewModel::refreshTrips,
+                        summary = viewModel::tripSummary,
+                        open = viewModel::openTrip,
+                        onShare = { trip, share ->
+                            viewModel.exportTrip(trip, share).also { export ->
+                                if (export.files.isNotEmpty()) runCatching { startActivity(viewModel.shareTrip(export)) }
+                            }
+                        },
+                        onDelete = viewModel::deleteTrip,
+                    ),
                 )
             }
         }
@@ -181,6 +205,12 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         (application as ObdBlackBoxApp).container.power.setOnScreen(false)
         super.onStop()
+    }
+
+    /** Also runs after the permission dialog and after coming back from the Android settings. */
+    override fun onResume() {
+        super.onResume()
+        alertsBlocked = (application as ObdBlackBoxApp).container.alertNotifications.blocked()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

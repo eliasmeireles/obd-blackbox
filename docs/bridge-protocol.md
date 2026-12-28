@@ -85,18 +85,28 @@ for anything else.
 `DIAG [reason]` requests a full ECU snapshot; omitted reason defaults to `manual`. The bridge replies
 `DIAG <json>` followed by `OK DIAG`, or `ERR DIAG <reason>` when it cannot communicate with the ECU.
 After every ECU connection it also sends an unsolicited snapshot with reason `connect`.
+The app sends `DIAG event` about 10 s after a stall or a manual mark, and up to two more times if it fails.
+While reading a snapshot, a bridge that is streaming should keep sending samples of the fast PIDs, at least one per
+second; the Android in-process ELM bridge sends about two.
 Only `DIAG` message lines may contain up to **8192 bytes** (including the `DIAG ` prefix, excluding newline);
 other message lines retain the 512-byte limit. Snapshot JSON uses UTF-8; receivers preserve unknown fields.
 
 The JSON snapshot contains `t` (Unix milliseconds), `reason`, `adapter`, `protocol`, `ecu_id`, `vin`,
-`calibration_id`, `ecu_name`, `mil_on`, `dtc_count`, `monitors` (objects with `name`, `available`, `complete`),
+`calibration_id`, `ecu_name`, `mil_on`, `dtc_count`, `monitors` and `cycle_monitors` (objects with `name`, `available`, `complete`),
 `fuel_system`, `supported_pids` (hex strings), `values` (numeric values by signal key), `dtcs`
 (with `stored`, `pending`, `permanent` arrays), and optional `freeze_frame` (`dtc`, `values`).
+When other ECUs answer OBD-II, `other_ecus` has one object for each: `ecu_id`, `mil_on`, `dtc_count`, `calibration_id`,
+`ecu_name` and `dtcs`; without `dtcs`, that ECU did not answer. They are read after the engine. Samples must always come from
+the engine ECU, also while and after another one is read.
+`test_results` (format in `backend-spec.md`) has the engine's mode 06 results, read on `connect`, `manual` and `before_clear`
+only, after everything else, so that a failure there does not cost the codes. When the line would exceed the limit, the
+bridge drops results from the end of the list, never codes, and reports how many in `test_results_omitted`.
 Unavailable scalar fields are omitted; clients must distinguish unavailable data from a confirmed negative result.
 
 `DTC CLEAR` reads and saves a snapshot with reason `before_clear`, sends it as `DIAG <json>`, runs OBD mode 04,
 and sends a second snapshot with reason `after_clear` before `OK DTC CLEAR` or `ERR DTC CLEAR <reason>`.
-If the first snapshot cannot be read or saved, mode 04 is **never** sent. The Android in-process ELM bridge
+If the first snapshot cannot be read or saved, mode 04 is **never** sent. Every ECU hears mode 04, so it is not
+sent either when an ECU found on connecting does not answer the first snapshot; the `ERR` names it. The Android in-process ELM bridge
 saves that snapshot durably before mode 04, in `<recording>.diagnostics.jsonl` next to the session CSV and, when a
 server is configured, in the upload queue; upload can complete later when connectivity returns. With an external
 bridge the app first requests `DIAG` and stores the reply, and only then sends `DTC CLEAR`.

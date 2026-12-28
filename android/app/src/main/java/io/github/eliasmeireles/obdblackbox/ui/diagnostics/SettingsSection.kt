@@ -45,6 +45,7 @@ fun LazyListScope.settingsSection(settings: Settings) {
     item { SectionTitle(text(R.string.msg_configuracoes)) }
     item { AdapterRow(settings.adapter) }
     item { SimulationRow(settings.simulation, settings.onSimulationChange) }
+    item { AlertSoundRow(settings.preferences.alertSound) }
     item { OrientationRow(settings.orientation, settings.onOrientationChange) }
     preferencesSection(settings.preferences)
 }
@@ -72,6 +73,29 @@ private fun SimulationRow(enabled: Boolean, onChange: (Boolean) -> Unit) = Setti
         checked = enabled,
         onCheckedChange = onChange,
         colors = SwitchDefaults.colors(checkedTrackColor = AppColors.Warning, checkedThumbColor = AppColors.Background),
+    )
+}
+
+@Composable
+private fun AlertSoundRow(settings: AlertSoundSettings) = SettingRow {
+    Column(Modifier.weight(1f)) {
+        Text(text(R.string.alert_sound_title), color = AppColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(text(R.string.alert_sound_description), color = AppColors.Muted, fontSize = 13.sp)
+        if (settings.enabled && settings.blocked) {
+            Text(
+                text(R.string.alert_sound_blocked),
+                color = AppColors.Warning,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable(onClick = settings.onUnblock).padding(vertical = 12.dp),
+            )
+        }
+    }
+    Spacer(Modifier.width(12.dp))
+    Switch(
+        checked = settings.enabled,
+        onCheckedChange = settings.onChange,
+        colors = SwitchDefaults.colors(checkedTrackColor = AppColors.Accent, checkedThumbColor = AppColors.Background),
     )
 }
 

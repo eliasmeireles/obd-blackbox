@@ -39,7 +39,7 @@ data class Actions(
 )
 
 /**
- * The app menu (top bar, both orientations): the other screens (Dados, Vídeos salvos), the screen recording and,
+ * The app menu (top bar, both orientations): the other screens (Dados, Viagens, Vídeos salvos), the screen recording and,
  * in simulation, the scripted stall. The Painel is the home screen; the menu offers it back from the others.
  */
 @Composable
@@ -60,6 +60,7 @@ fun MainMenu(screen: Tab, onScreen: (Tab) -> Unit, actions: Actions, videoCount:
             }
             if (screen != Tab.DASHBOARD) MenuAction(text(R.string.msg_painel), AppColors.Text) { go(Tab.DASHBOARD) }
             MenuAction(text(R.string.msg_dados), AppColors.Text, selected = screen == Tab.DIAGNOSTICS) { go(Tab.DIAGNOSTICS) }
+            MenuAction(text(R.string.trips), AppColors.Text, selected = screen == Tab.TRIPS) { go(Tab.TRIPS) }
             MenuAction(text(R.string.msg_videos_salvos_value, (videoCount).toString()), AppColors.Text, selected = screen == Tab.VIDEOS) { go(Tab.VIDEOS) }
             HorizontalDivider(color = AppColors.SurfaceHigh)
             MenuAction(if (actions.video.recording) text(R.string.msg_parar_gravacao) else text(R.string.msg_gravar_tela), AppColors.Critical) {

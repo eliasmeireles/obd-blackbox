@@ -3,16 +3,16 @@ package io.github.eliasmeireles.obdblackbox.ui.diagnostics
 import io.github.eliasmeireles.obdblackbox.i18n.text
 import io.github.eliasmeireles.obdblackbox.R
 import io.github.eliasmeireles.obdblackbox.domain.Signal
+import io.github.eliasmeireles.obdblackbox.domain.SignalCodes
+import io.github.eliasmeireles.obdblackbox.domain.format.formatPtOrDash
+import io.github.eliasmeireles.obdblackbox.domain.obd.Pid
 
 internal object DiagnosticLabels {
     private val extras get() = mapOf(
-        "obd_standard" to (text(R.string.msg_padrao_obd) to ""), "run_time_s" to (text(R.string.msg_tempo_de_motor_ligado) to text(R.string.unit_seconds)),
+        "obd_standard" to (text(R.string.msg_padrao_obd) to ""),
         "distance_mil_km" to (text(R.string.msg_distancia_com_a_luz_acesa) to text(R.string.unit_distance)),
         "warmups_since_clear" to (text(R.string.msg_aquecimentos_desde_a_limpeza) to ""),
         "distance_since_clear_km" to (text(R.string.msg_distancia_desde_a_limpeza) to text(R.string.unit_distance)),
-        "baro_kpa" to (text(R.string.msg_pressao_atmosferica) to text(R.string.unit_pressure)), "o2_b1s2_v" to (text(R.string.msg_sonda_lambda_b1s2) to text(R.string.unit_voltage)),
-        "relative_throttle_pct" to (text(R.string.msg_borboleta_relativa) to text(R.string.unit_percent)), "throttle_b_pct" to (text(R.string.msg_borboleta_b) to text(R.string.unit_percent)),
-        "pedal_e_pct" to (text(R.string.msg_pedal_e) to text(R.string.unit_percent)),
     )
     private val names get() = mapOf(
         "misfire" to text(R.string.msg_falhas_de_combustao), "fuel_system" to text(R.string.msg_sistema_de_combustivel), "components" to text(R.string.msg_componentes),
@@ -21,9 +21,26 @@ internal object DiagnosticLabels {
         "o2_heater" to text(R.string.msg_aquecedores_das_sondas), "egr" to text(R.string.msg_recirculacao_de_gases_egr),
         "open_loop_cold" to text(R.string.msg_malha_aberta_motor_frio), "closed_loop" to text(R.string.msg_malha_fechada),
         "open_loop_load" to text(R.string.msg_malha_aberta_carga), "open_loop_fault" to text(R.string.msg_malha_aberta_falha),
-        "closed_loop_fault" to text(R.string.msg_malha_fechada_com_falha),
+        "closed_loop_fault" to text(R.string.msg_malha_fechada_com_falha), "engine_off" to text(R.string.msg_motor_desligado),
+        "gasoline" to text(R.string.msg_gasolina), "methanol" to text(R.string.msg_metanol), "ethanol" to text(R.string.msg_etanol),
+        "diesel" to text(R.string.msg_diesel), "lpg" to text(R.string.msg_glp), "cng" to text(R.string.msg_gnv), "propane" to text(R.string.msg_propano),
+        "electric" to text(R.string.msg_eletrico), "bifuel_gasoline" to text(R.string.msg_bicombustivel_gasolina),
+        "bifuel_ethanol" to text(R.string.msg_bicombustivel_etanol), "bifuel_cng" to text(R.string.msg_bicombustivel_gnv),
+        "hybrid_gasoline" to text(R.string.msg_hibrido_gasolina), "hybrid_ethanol" to text(R.string.msg_hibrido_etanol),
+        "hybrid_diesel" to text(R.string.msg_hibrido_diesel),
     )
     fun name(key: String) = names[key] ?: key.replace('_', ' ').replaceFirstChar { it.uppercase() }
     fun value(key: String): Pair<String, String> = Signal.entries.firstOrNull { it.csvColumn == key }
         ?.let { it.label to it.unit } ?: extras[key] ?: (name(key) to "")
+
+    /** What a value reads like: the meaning of a code, or the number. */
+    fun reading(key: String, value: Double?, decimals: Int): String {
+        val signal = Signal.entries.firstOrNull { it.csvColumn == key }
+        return value?.let { signal?.let { s -> SignalCodes.name(s, it) } }?.let(::name)
+            ?: value.formatPtOrDash(if (SignalCodes.isCode(signal)) 0 else decimals)
+    }
+
+    /** Whether the ECU listed its PIDs ([supported]) and the one of this [signal] is not there. */
+    fun notReported(signal: Signal, supported: List<Int>): Boolean =
+        supported.isNotEmpty() && Pid.entries.none { it.signal == signal && it.code in supported }
 }

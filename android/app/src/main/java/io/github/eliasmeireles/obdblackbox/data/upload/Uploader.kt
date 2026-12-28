@@ -5,6 +5,7 @@ import io.github.eliasmeireles.obdblackbox.data.logs.LogLevel
 import kotlin.math.min
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -50,7 +51,12 @@ class Uploader(
         var failures = 0
         try {
             while (currentCoroutineContext().isActive) {
-                val outcome = runOnce()
+                // The queue itself fails when the phone is full, even to remove what was sent; the server ignores repeats.
+                val outcome = runCatching { runOnce() }.getOrElse { error ->
+                    currentCoroutineContext().ensureActive()
+                    _status.update { it.copy(lastError = error.toString()) }
+                    UploadOutcome.FAILED
+                }
                 failures = if (outcome == UploadOutcome.FAILED) failures + 1 else 0
                 if (outcome == UploadOutcome.IDLE) signal.awaitQueued(IDLE_DELAY_MS) else delay(delayAfter(outcome, failures))
             }

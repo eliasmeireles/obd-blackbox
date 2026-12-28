@@ -42,7 +42,8 @@ object AppLocales {
             if (Build.VERSION.SDK_INT >= 33) context.getSystemService(LocaleManager::class.java).systemLocales[0]
             else android.content.res.Resources.getSystem().configuration.locales[0]
         } else Locale.forLanguageTag(language.tag)
-        val config = Configuration(context.resources.configuration).apply { setLocale(locale) }
+        // Only the language: a full copy would also freeze the orientation and the light/dark mode of this moment.
+        val config = Configuration().apply { setLocale(locale) }
         return context.createConfigurationContext(config)
     }
 

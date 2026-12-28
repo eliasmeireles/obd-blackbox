@@ -43,15 +43,16 @@ class ElmBridge(
     private var supported: Set<Int>? = null
     private var adapter: String? = null
     private var multiPid: Boolean? = null
-    private var slowCursor = 0
+    private var engineFilterLost = false
     private var seq = 0L
     private var emptyCycles = 0
     private var lastAnswerMs = 0L
+    private var lastCycleMs = 0L
     private var lastStatusMs = 0L
     private var rx = 0L
     private var tx = 0L
     private var errors = 0L
-    private val slowCache = mutableMapOf<Int, Pair<IntArray, Long>>()
+    private val slowPids = SlowRotation(elm::singleFrame)
     private val window = Window()
 
     /** Counters for the periodic summary line, reset every [SUMMARY_EVERY_MS]. */
@@ -139,37 +140,33 @@ class ElmBridge(
             emptyCycles = 0
         }
         runCommands()
-        if (streaming) cycle()
+        if (streaming && supported != null) cycle()
         status(force = false)
         summary()
         Thread.sleep((periodMs - (clock() - started)).coerceAtLeast(if (streaming) 0 else IDLE_SLEEP_MS))
     }
 
-    private fun cycle() {
+    private fun cycle(includeSlow: Boolean = true) {
         val active = active()
         if (active.isEmpty()) return
         val now = clock()
+        lastCycleMs = now
         val fast = active.filter { it in FAST_PIDS }
         val slow = active.filterNot { it in FAST_PIDS }
         val read = mutableMapOf<Int, IntArray>()
         fast.chunked(Elm327.MAX_PIDS_PER_REQUEST).forEach { read += group(it) }
-        if (slow.isNotEmpty()) {
-            val count = if (multiPid == false) 1 else SLOW_PER_CYCLE
-            val chunk = List(minOf(count, slow.size)) { slow[(slowCursor + it) % slow.size] }
-            slowCursor = (slowCursor + chunk.size) % slow.size
-            read += group(chunk)
+        if (includeSlow && slow.isNotEmpty()) {
+            read += group(slowPids.next(slow, if (multiPid == false) 1 else SLOW_PER_CYCLE, now))
         }
-        read.forEach { (pid, data) -> if (pid !in FAST_PIDS) slowCache[pid] = data to now }
-        val values = active.associateWith { pid ->
-            read[pid] ?: slowCache[pid]?.takeIf { now - it.second <= SLOW_STALE_MS }?.first
-        }
+        read.forEach { (pid, data) -> if (pid !in FAST_PIDS) slowPids.store(pid, data, now) }
+        val values = active.associateWith { pid -> read[pid] ?: slowPids.value(pid, now) }
         output.offer(sampleLine(started = now, values))
         window.cycles++
         if (read.isEmpty()) {
             if (++emptyCycles >= EMPTY_CYCLES_LIMIT) {
                 trace.log("! the ECU stopped answering; searching again")
                 supported = null
-                slowCache.clear()
+                slowPids.clear()
                 status(force = true)
             }
         } else {
@@ -233,14 +230,72 @@ class ElmBridge(
         window.maxMs = 0
     }
 
+    /**
+     * The other ECUs' codes, one by one. If the adapter ever fails to go back to the engine, the engine is searched
+     * again and the others are left alone until the next connection.
+     */
+    private fun readOtherEcus(): List<OtherEcu> = elm.otherEcus.map { ecu ->
+        val lost = OtherEcu(ecu, answered = false)
+        if (engineFilterLost) return@map lost
+        try {
+            ElmDiagnostics.readOther(elm, ecu)
+        } catch (_: EngineFilterLost) {
+            engineFilterLost = true
+            supported = null
+            lost
+        }
+    }
+
+    /** Not read when the adapter may be showing another ECU. */
+    private fun readTestResults(): List<TestResult>? {
+        if (supported == null) return null
+        val started = clock()
+        val results = keepingFastPids { SelfTestReader(elm, trace).read() }
+        trace.log("self-test results took ${clock() - started} ms, ${results?.size ?: "not read"} tests")
+        return results
+    }
+
+    /**
+     * A full reading takes seconds. Without the fast PIDs in between, that stretch would be missing from the recording
+     * and a key-off inside it would look like a stall.
+     */
+    private fun <T> keepingFastPids(read: () -> T): T {
+        elm.beforeRequest = ::fastPidsWhenDue
+        try {
+            return read()
+        } finally {
+            elm.beforeRequest = null
+        }
+    }
+
+    private fun fastPidsWhenDue(now: Boolean) {
+        if (!streaming || supported == null || !now && clock() - lastCycleMs < FAST_WHILE_READING_MS) return
+        // The cycle makes requests too, and they must not start another one.
+        elm.beforeRequest = null
+        try {
+            cycle(includeSlow = false)
+        } finally {
+            elm.beforeRequest = ::fastPidsWhenDue
+        }
+    }
+
     /** Reads the ECU's state (lamp, codes, freeze frame, self-tests, identification) and records it. Only reads. */
     private fun readDiagnostics(reason: String): DiagnosticSnapshot? {
         if (supported == null) return null
         return runCatching {
+            val started = clock()
             check(elm.obd("0100").ok) { text(R.string.msg_sem_comunicacao_com_a_central) }
-            val snapshot = ElmDiagnostics.read(elm, supported.orEmpty(), adapter, reason, clock)
+            val engine = keepingFastPids { ElmDiagnostics.read(elm, supported.orEmpty(), adapter, reason, clock) }
             // No status reply means that the ECU may have disappeared since connectEcu().
-            check(snapshot.stored != null && snapshot.pending != null) { text(R.string.msg_a_central_nao_respondeu_ao_diagnostico) }
+            check(engine.stored != null && engine.pending != null) { text(R.string.msg_a_central_nao_respondeu_ao_diagnostico) }
+            // An ECU switched off halfway answers "NO DATA", the same as having no codes.
+            check(elm.obd("0100").ok) { text(R.string.msg_sem_comunicacao_com_a_central) }
+            val engineDone = clock()
+            val withOthers = engine.copy(otherEcus = keepingFastPids(::readOtherEcus))
+            trace.log("diagnostics took ${clock() - started} ms, ${clock() - engineDone} ms of it on ${withOthers.otherEcus.size} other ECUs")
+            // Last, because an adapter that hangs here must not cost the codes.
+            val snapshot = withOthers.copy(testResults = if (reason in WITH_TEST_RESULTS) readTestResults() else null)
+                .fitting(BridgeProtocol.MAX_DIAG_LINE_BYTES - "DIAG ".length)
             val json = snapshot.toJson().toString()
             if (reason == "before_clear") saveBeforeClear?.invoke(json)
             output.offer("DIAG $json")
@@ -260,12 +315,13 @@ class ElmBridge(
     }
 
     private fun clearCodes() {
-        if (readDiagnostics("before_clear") == null) {
-            err(BridgeProtocol.CLEAR_DTCS, text(R.string.msg_nao_foi_possivel_guardar_o_diagnostico_antes_de_apagar))
-            return
-        }
+        val before = readDiagnostics("before_clear")
+            ?: return err(BridgeProtocol.CLEAR_DTCS, text(R.string.msg_nao_foi_possivel_guardar_o_diagnostico_antes_de_apagar))
+        // Every ECU hears mode 04, so codes that could not be read would be lost.
+        val silent = before.otherEcus.filterNot { it.answered }.joinToString(", ") { it.ecuId }
+        if (silent.isNotEmpty()) return err(BridgeProtocol.CLEAR_DTCS, text(R.string.msg_nada_foi_apagado_a_central_value_nao_respondeu, silent))
         val refusal = runCatching { elm.clearDtcs() }.getOrElse { text(R.string.msg_a_central_nao_respondeu_ao_pedido_de_apagar) }
-        slowCache.clear()
+        slowPids.clear()
         val after = readDiagnostics("after_clear")
         when {
             refusal != null -> err(BridgeProtocol.CLEAR_DTCS, refusal)
@@ -310,8 +366,10 @@ class ElmBridge(
     companion object {
         /** Read every cycle: what changes fast and matters at the moment of a stall. */
         val FAST_PIDS = setOf(0x0C, 0x0D, 0x11, 0x49, 0x4C, 0x0B)
+        /** After an event speed matters more, and clearing has just erased the results. */
+        private val WITH_TEST_RESULTS = setOf("connect", "manual", "before_clear")
+        private const val FAST_WHILE_READING_MS = 500L
         private const val SLOW_PER_CYCLE = 3
-        private const val SLOW_STALE_MS = 5_000L
         private const val EMPTY_CYCLES_LIMIT = 5
         private const val STATUS_EVERY_MS = 5_000L
         private const val SUMMARY_EVERY_MS = 60_000L

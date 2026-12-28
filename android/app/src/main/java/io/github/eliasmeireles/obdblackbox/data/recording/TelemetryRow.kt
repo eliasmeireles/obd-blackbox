@@ -21,6 +21,7 @@ data class SessionInfo(val id: String, val kind: SourceKind, val startedAtMs: Lo
 interface SessionRecorder : AutoCloseable {
     val name: String
 
+    /** Throws while readings are not being stored; the next ones must still be offered. */
     fun record(row: TelemetryRow)
 
     /** Stores one full ECU reading (JSON) durably before returning; throws when it could not be stored. */

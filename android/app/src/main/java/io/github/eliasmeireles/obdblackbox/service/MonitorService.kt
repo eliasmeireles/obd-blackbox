@@ -74,6 +74,7 @@ class MonitorService : Service() {
     private fun startInForeground() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, text(R.string.msg_monitoramento), NotificationManager.IMPORTANCE_LOW))
+        (application as ObdBlackBoxApp).container.alertNotifications.createChannel()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         } else {

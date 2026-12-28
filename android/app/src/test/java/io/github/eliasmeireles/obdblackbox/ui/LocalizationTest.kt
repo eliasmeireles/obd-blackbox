@@ -20,6 +20,8 @@ class LocalizationTest : ResourceTest() {
         assertTrue(describeEvent(RecordedEvent("marca_1", 0, false)).startsWith("Event marked at"))
         assertEquals("System too lean, bank 1", DtcDescriptions.describe("P0171"))
         assertEquals("Cylinder 3 misfire", DtcDescriptions.describe("P0303"))
+        assertEquals("Critical alerts", text(R.string.alert_channel))
+        assertEquals("Simulation: car alert", text(R.string.alert_title_simulation))
         assertEquals("Screen recording", text(R.string.msg_gravacao_de_tela))
         assertTrue(AlertRules().evaluate(snapshot(Signal.COOLANT_TEMP to 110.0)).single().message.startsWith("Engine overheating"))
     }

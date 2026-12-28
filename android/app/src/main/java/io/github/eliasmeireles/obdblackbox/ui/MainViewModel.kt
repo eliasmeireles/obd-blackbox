@@ -1,5 +1,12 @@
 package io.github.eliasmeireles.obdblackbox.ui
 
+import io.github.eliasmeireles.obdblackbox.data.trips.TripExport
+import io.github.eliasmeireles.obdblackbox.data.trips.TripFile
+import io.github.eliasmeireles.obdblackbox.data.trips.TripShare
+import io.github.eliasmeireles.obdblackbox.data.trips.TripSummary
+import io.github.eliasmeireles.obdblackbox.ui.trips.OpenTrip
+import java.util.concurrent.ConcurrentHashMap
+import io.github.eliasmeireles.obdblackbox.ui.diagnostics.RefuelActions
 import io.github.eliasmeireles.obdblackbox.domain.vehicle.VehicleProfile
 import io.github.eliasmeireles.obdblackbox.i18n.text
 import io.github.eliasmeireles.obdblackbox.R
@@ -124,6 +131,37 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    private val _trips = MutableStateFlow<List<TripFile>>(emptyList())
+    val trips: StateFlow<List<TripFile>> = _trips.asStateFlow()
+
+    /** Reading a trip means reading its whole file: one at a time, and only once while it does not grow. */
+    private val tripReading = Dispatchers.IO.limitedParallelism(1)
+    private val tripSummaries = ConcurrentHashMap<TripFile, TripSummary>()
+
+    fun refreshTrips() {
+        viewModelScope.launch(Dispatchers.IO) { _trips.value = container.trips.list() }
+    }
+
+    suspend fun tripSummary(trip: TripFile): TripSummary? = tripSummaries[trip] ?: withContext(tripReading) {
+        container.trips.summary(trip)?.also { tripSummaries[trip] = it }
+    }
+
+    suspend fun openTrip(trip: TripFile): OpenTrip? = withContext(Dispatchers.IO) {
+        container.trips.read(trip)?.let { OpenTrip(it, container.trips.diagnostics(trip).map { reading -> reading.snapshot }) }
+    }
+
+    suspend fun exportTrip(trip: TripFile, share: TripShare): TripExport = withContext(Dispatchers.IO) { container.trips.export(trip, share) }
+
+    fun shareTrip(export: TripExport): Intent = container.tripSharing.intent(export.files)
+
+    /** The recording may have changed since the screen was drawn, so it is checked again here. */
+    suspend fun deleteTrip(trip: TripFile): Boolean = withContext(Dispatchers.IO) {
+        val deleted = container.trips.delete(trip, monitor.value.session.state.value.recordingName)
+        container.log.log(LogLevel.INFO, "trips", "trip deleted from the phone by the user: ${trip.name}" + if (deleted) "" else " (failed)")
+        _trips.value = container.trips.list()
+        deleted
+    }
+
     fun playRecent(recording: RecentRecording): Intent = container.recentRecordings.viewIntent(recording)
 
     fun shareRecent(recording: RecentRecording): Intent = container.recentRecordings.shareIntent(recording)
@@ -219,9 +257,18 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     val theme = container.display.theme
+    val alertSound = container.display.alertSound
+    fun setAlertSound(enabled: Boolean) = container.display.setAlertSound(enabled)
     val vehicle = container.vehicle.profile
     fun setTheme(value: AppTheme) = container.display.setTheme(value)
     fun setVehicle(value: VehicleProfile) = container.updateVehicle(value)
+    val refuel = RefuelActions(
+        onRefill = { liters, full, tank -> monitor.value.session.refill(liters, full, tank) },
+        onMarkFull = { monitor.value.session.markFull(it) },
+        onTank = { monitor.value.session.setTankFuel(it) },
+        onUndo = { monitor.value.session.undoRefill() },
+        averageAfter = { monitor.value.session.averageAfter(it) },
+    )
     fun saveApiKey(value: String) = container.serverConfig.save(container.serverConfig.load().copy(apiKey = value))
     fun apiKey(): String = container.serverConfig.load().apiKey
 

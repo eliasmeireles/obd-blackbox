@@ -21,14 +21,26 @@ recording what happened right before and after an event, not only on showing gau
   fuel level, plus every other PID the car answers.
 - Fuel range learned from your car's own consumption (no fixed km/l): litres left and kilometres to empty, based on
   a vehicle profile (tank size, engine displacement and fuel).
+- Consumption corrected at the pump: tell the app what is in a flex tank and how many litres filled it, and it adjusts
+  the estimate. The screen says whether the number is estimated, adjusted or measured by the car.
 - Event detection: tells an engine that stalls by itself apart from one switched off with the key, and lets you mark
   an event with one tap while driving.
 - Black box: optional screen and microphone recording in 5-minute segments kept for about 2 hours (2 GB at most).
   The 2 minutes before and after every event are saved to the gallery (`Movies/OBD Black Box`). Recordings never
   leave the phone; you decide what to share.
+- Critical alerts (engine overheating, idle dropping, no throttle response) sound and notify even with the screen off
+  or another app open. The sound can be turned off in **Data** and adjusted in the Android settings.
 - Diagnostics: stored, pending and permanent trouble codes with descriptions, freeze frame, readiness monitors and
-  vehicle identification. Every reading is kept in a file next to the trip's CSV. Clearing codes asks for
+  vehicle identification. Other ECUs that answer OBD-II, such as the gearbox, have their codes read and shown apart.
+  For each self-test the car reports (oxygen sensors, catalyst, misfire and others), the measured value, the accepted
+  limits and how far it is from failing, which can show a worn part before the lamp turns on.
+  Every reading is kept in a file next to the trip's CSV. Clearing codes asks for
   confirmation and saves a reading before and after; if the first one cannot be saved, nothing is cleared.
+  About 10 seconds after the engine stalls or you mark an event, the app takes a reading by itself and links it to the
+  event, without interrupting the recording.
+- Trips: every recorded trip on the phone, with totals, one chart per signal (minimum, average and maximum), the minute
+  around each event and its diagnostics. Share the CSV and the diagnostics through Android, without the VIN unless you
+  choose to include it, or delete the trip. Works offline.
 - Runs in the background: after 5 minutes without the car it lets the phone sleep and looks for the car every 5 minutes
   (Android may delay it a little), or at once when you open the app, plug in the charger or another Bluetooth device
   connects. **Stop** in the notification or in the menu ends the monitoring; opening the app turns it back on.
@@ -103,7 +115,8 @@ never mixed with real readings, in the app and on the server.
 ## Safety
 
 - Mount the phone and set things up before driving. Do not operate the app while driving.
-- Clearing trouble codes turns the warning lamp off but does not fix anything, resets the readiness monitors (an
+- Clearing trouble codes reaches every ECU that answers OBD-II, not only the engine. It turns the warning lamp
+  off but does not fix anything, resets the readiness monitors (an
   inspection may fail until they complete again) and erases the freeze frame. The app saves a reading first, but
   write the codes down and talk to a mechanic.
 - Only standard OBD-II requests are sent (modes 01–0A). The app does not write to the ECU or change its settings.
@@ -114,7 +127,7 @@ never mixed with real readings, in the app and on the server.
 
 Everything stays on the phone (diagnostics files include the VIN, if the car reports it) unless you build the app with a server address. In that case it sends the readings,
 events, diagnostics (including the VIN, if the car reports it) and app logs to **your** server, authenticated with
-the key you configured. Videos are never uploaded.
+the key you configured. Videos are never uploaded. Files you share from Trips leave out the VIN unless you include it.
 
 ## Repository layout
 

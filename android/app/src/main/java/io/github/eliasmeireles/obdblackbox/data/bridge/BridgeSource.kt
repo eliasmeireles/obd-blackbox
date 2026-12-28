@@ -135,7 +135,8 @@ class BridgeSource(
         return runCatching { link.send(BridgeProtocol.DTC) }.isSuccess
     }
 
-    override suspend fun requestDiagnostics(): DiagnosticResult = commands.execute(BridgeProtocol.DIAG, text(R.string.msg_diagnostico_lido))
+    override suspend fun requestDiagnostics(reason: String?): DiagnosticResult =
+        commands.execute(BridgeProtocol.DIAG, text(R.string.msg_diagnostico_lido), argument = reason)
 
     /** An external bridge clears without waiting for the app, so a reading is stored here before asking it to. */
     override suspend fun clearDtcs(): DiagnosticResult {
@@ -148,7 +149,8 @@ class BridgeSource(
         _diagnostics.value = reading
         val snapshot = reading.snapshot
         _dtcs.value = DtcReading(snapshot.stored.orEmpty(), snapshot.pending.orEmpty(), snapshot.t)
-        log.log(LogLevel.INFO, "diag", "${snapshot.reason}: stored=${snapshot.stored}, pending=${snapshot.pending}, permanent=${snapshot.permanent}")
+        log.log(LogLevel.INFO, "diag", "${snapshot.reason}: stored=${snapshot.stored}, pending=${snapshot.pending}, permanent=${snapshot.permanent}" +
+            snapshot.otherEcus.joinToString("") { "; ${it.ecuId}: " + if (it.answered) "stored=${it.stored}, pending=${it.pending}, permanent=${it.permanent}" else "no answer" })
     }
 
     /** A full phone must not drop the link to the car. The log gets no details of the reading: it carries the VIN. */

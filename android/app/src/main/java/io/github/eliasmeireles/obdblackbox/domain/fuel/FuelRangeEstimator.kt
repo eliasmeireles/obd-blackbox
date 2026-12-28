@@ -8,7 +8,11 @@ import io.github.eliasmeireles.obdblackbox.domain.VehicleSnapshot
  * engine is known to run: some ECUs keep answering after key-off and report 0 % fuel,
  * and the last cycles before it goes silent carry the cached 0 % without rpm.
  */
-class FuelRangeEstimator(store: FuelHistoryStore = FuelHistoryStore.NONE, private val tankCapacityL: Double = DEFAULT_TANK_LITERS) {
+class FuelRangeEstimator(
+    store: FuelHistoryStore = FuelHistoryStore.NONE,
+    private val tankCapacityL: Double = DEFAULT_TANK_LITERS,
+    private val onUsage: (FuelUsage) -> Unit = {},
+) {
     private val economy = FuelEconomyHistory(store)
     private val levels = ArrayDeque<Pair<Long, Double>>()
     private var lastLevel: Double? = null
@@ -24,13 +28,16 @@ class FuelRangeEstimator(store: FuelHistoryStore = FuelHistoryStore.NONE, privat
             val middle = sorted.size / 2
             lastLevel = if (sorted.size % 2 == 0) (sorted[middle - 1] + sorted[middle]) / 2 else sorted[middle]
         }
-        economy.advance(at, snapshot[Signal.SPEED], fuelRateLph)
+        economy.advance(at, snapshot[Signal.SPEED], fuelRateLph)?.let(onUsage)
         return FuelRange(lastLevel, economy.averageKmPerLiter, economy.distanceKm, tankCapacityL)
     }
 
     /** The range as known now, without a new reading (level unknown until the engine runs). */
     @Synchronized
     fun current(): FuelRange = FuelRange(lastLevel, economy.averageKmPerLiter, economy.distanceKm, tankCapacityL)
+
+    @Synchronized
+    fun scaleLiters(ratio: Double) { economy.scaleLiters(ratio) }
 
     @Synchronized
     fun flush() { economy.flush() }

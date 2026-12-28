@@ -52,12 +52,13 @@ fun DiagnosticsScreen(
             items(state.alerts) { ValueRow(it.message, "", "", it.severity.level().color) }
         }
         settingsSection(settings)
-        vehicleSection(vehicle)
+        vehicleSection(vehicle, state.fuelAdjustment.let { it.adjusted || it.sinceFull != null })
+        refuelSection(vehicle, state)
         engineSection(engine, source is SourceStatus.Connected)
         bridgeSection(source, if (engine.supported && engine.snapshot != null) dtcs.copy(canRead = false) else dtcs)
-        signalSections(state)
+        signalSections(state, engine.snapshot?.takeIf { engine.supported }?.supportedPids.orEmpty())
         item { SectionTitle(text(R.string.msg_calculados)) }
-        item { ValueRow(text(R.string.msg_consumo_estimado), state.fuelRateLph.formatPtOrDash(2), text(R.string.unit_fuel_rate)) }
+        item { ValueRow(text(R.string.msg_consumo_value, state.fuelBasis.label), state.fuelRateLph.formatPtOrDash(2), text(R.string.unit_fuel_rate)) }
         item { ValueRow(text(R.string.msg_consumo_instantaneo), state.instantKmPerLiter.formatPtOrDash(1), text(R.string.unit_economy)) }
         item { SectionTitle(text(R.string.msg_gravacao_406)) }
         item {
@@ -68,11 +69,16 @@ fun DiagnosticsScreen(
     }
 }
 
-private fun LazyListScope.signalSections(state: DashboardState) {
+private fun LazyListScope.signalSections(state: DashboardState, supportedPids: List<Int>) {
     SignalGroup.entries.forEach { group ->
         item(key = "group-$group") { SectionTitle(group.label) }
         items(Signal.entries.filter { it.group == group }, key = { it.name }) { signal ->
-            ValueRow(signal.label, state.snapshot?.get(signal).formatPtOrDash(signal.decimals), signal.unit)
+            val value = state.snapshot?.get(signal)
+            if (value == null && DiagnosticLabels.notReported(signal, supportedPids)) {
+                ValueRow(signal.label, text(R.string.msg_este_carro_nao_informa), "", valueColor = AppColors.Muted)
+            } else {
+                ValueRow(signal.label, DiagnosticLabels.reading(signal.csvColumn, value, signal.decimals), signal.unit)
+            }
         }
     }
 }
@@ -90,7 +96,7 @@ internal fun SectionTitle(text: String) {
 }
 
 @Composable
-internal fun ValueRow(label: String, value: String, unit: String, labelColor: Color = AppColors.Text) {
+internal fun ValueRow(label: String, value: String, unit: String, labelColor: Color = AppColors.Text, valueColor: Color = AppColors.Text) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(AppColors.Surface).padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
@@ -98,7 +104,7 @@ internal fun ValueRow(label: String, value: String, unit: String, labelColor: Co
         // Bounded so a long value (an error message) wraps instead of squeezing the label to one letter per line.
         Text(
             value,
-            color = AppColors.Text,
+            color = valueColor,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             style = TabularNumbers,

@@ -6,10 +6,13 @@ import io.github.eliasmeireles.obdblackbox.data.recording.FileRecorderFactory
 import io.github.eliasmeireles.obdblackbox.data.recording.SessionInfo
 import kotlin.io.path.createTempDirectory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,6 +20,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class UploaderTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
     private class MemoryQueue : UploadQueue {
         val sessions = mutableMapOf<String, Pair<SessionInfo, Boolean>>()
@@ -305,6 +309,22 @@ class UploaderTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
         } finally {
             directory.deleteRecursively()
         }
+    }
+
+    @Test fun `a queue that fails on a full phone does not stop the uploader`() = runTest {
+        val queue = queueWith(1)
+        var failures = 0
+        val full = object : UploadQueue by queue {
+            override fun remove(ids: List<Long>) = if (failures++ < 2) error("database or disk is full") else queue.remove(ids)
+        }
+        val uploader = Uploader(full, FakeClient(), configured)
+        val job = launch { uploader.run() }
+        advanceTimeBy(1_000)
+        assertTrue(uploader.status.value.lastError!!.contains("disk is full"))
+        advanceTimeBy(10_000)
+        assertTrue(queue.samples.isEmpty())
+        assertEquals(null, uploader.status.value.lastError)
+        job.cancel()
     }
 
     @Test fun `idle uploader opens ingest for commands without waiting for a sample`() {

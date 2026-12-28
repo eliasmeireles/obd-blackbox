@@ -1,10 +1,18 @@
 """Pure per-client TMB/1 state machine."""
 
+import json
 import re
+import time
 
 import protocol
 import pids
 from engine import Engine
+
+# Mode 06, worst first: monitor, test, value, min, max and unit (null: raw numbers); all null: not run yet.
+TEST_RESULTS = [
+    ["A4", "0C", 132, None, 120, ""], ["21", "81", 0.62, None, 0.7, ""], ["42", "82", 0.85, 0.3, 2, "A"],
+    ["01", "05", 0.045, None, 0.1, "s"], ["E1", "90", 1184, None, 4096, None], ["3C", "83", None, None, None, "Pa"],
+]
 
 
 class Session:
@@ -37,10 +45,27 @@ class Session:
             return [protocol.ok(command)]
         if command in ("START", "STOP") and not args:
             self.started = command == "START"
-            return [protocol.ok(command)]
+            return [protocol.ok(command)] + ([self.diagnostics("connect", now)] if self.started else [])
+        if command == "DIAG" and len(args) <= 1:
+            return [self.diagnostics(args[0] if args else "manual", now), protocol.ok(command)]
         if command == "DTC" and not args:
             return [protocol.dtc_line(self.engine.stored, self.engine.pending), protocol.ok(command)]
         return [protocol.error(command, "unknown_command")]
+
+    def diagnostics(self, reason: str, now: float) -> str:
+        """ECU snapshot: the PIDs this car reports, its codes and self-tests (PID 01 and, for this cycle, 41)."""
+        supported = sorted(set(self.engine.values(now)) - self.unsupported)
+        names = ("misfire", "fuel_system", "components", "catalyst", "o2_sensor", "o2_heater")
+        monitors = [{"name": name, "available": True, "complete": True} for name in names]
+        cycle = [{"name": name, "available": name != "catalyst", "complete": name != "o2_sensor"} for name in names]
+        snapshot = {
+            "t": round(time.time() * 1000), "reason": reason, "adapter": "fake-bridge", "mil_on": bool(self.engine.stored),
+            "dtc_count": len(self.engine.stored), "monitors": monitors, "cycle_monitors": cycle, "supported_pids": supported,
+            "values": {}, "dtcs": {"stored": self.engine.stored, "pending": self.engine.pending, "permanent": []},
+        }
+        if reason in ("connect", "manual", "before_clear"):
+            snapshot["test_results"] = TEST_RESULTS
+        return "DIAG " + json.dumps(snapshot, separators=(",", ":"))
 
     def next_sample(self, now: float) -> str | None:
         if not self.started:

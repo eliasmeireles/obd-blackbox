@@ -157,7 +157,7 @@ fun VideosScreen(videos: List<SavedVideo>, recent: List<RecentRecording>, action
                 TextButton(onClick = {
                     actions.onDelete(video)
                     deleting = null
-                }) { Text(text(R.string.msg_apagar), color = AppColors.Critical) }
+                }) { Text(text(R.string.delete), color = AppColors.Critical) }
             },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(text(R.string.msg_cancelar), color = AppColors.Muted) } },
         )
@@ -172,7 +172,7 @@ private fun VideoCard(video: SavedVideo, actions: VideoActions, onDelete: () -> 
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = { actions.onPlay(video) }) { Text(text(R.string.msg_assistir), color = AppColors.Accent) }
             TextButton(onClick = { actions.onShare(listOf(video)) }) { Text(text(R.string.msg_compartilhar), color = AppColors.Accent) }
-            TextButton(onClick = onDelete) { Text(text(R.string.msg_apagar), color = AppColors.Muted) }
+            TextButton(onClick = onDelete) { Text(text(R.string.delete), color = AppColors.Muted) }
         }
     }
 }

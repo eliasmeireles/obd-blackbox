@@ -76,6 +76,23 @@ Sample values use the same keys as the app CSV columns. Typed signals:
 `speed_kmh, rpm, coolant_c, load_pct, timing_deg, pedal_pct, throttle_pct, cmd_throttle_pct, map_kpa, intake_c,
 stft_pct, ltft_pct, o2_b1s1_v, voltage_v, fuel_level_pct, fuel_rate_lph_est`
 
+The app also sends, when the car reports them: `o2_b1s2_v, fuel_system, cmd_lambda, run_time_s, abs_load_pct, oil_c,
+pedal_e_pct, relative_throttle_pct, throttle_b_pct, baro_kpa, maf_gs, ambient_c, fuel_rate_lph, fuel_type, ethanol_pct,
+odometer_km`, plus the estimates `fuel_liters_est` and `fuel_range_km_est`. They live in `extra`.
+
+`fuel_rate_lph_est` is the consumption the app shows, in L/h: the car's own value (`fuel_rate_lph`) when it reports one;
+otherwise an estimate from the measured air flow (`maf_gs`) or from rpm and manifold pressure, for the fuel in the tank
+and multiplied by the factor learned when the person refuels. It is 0 while the car reports a fuel cut.
+`fuel_range_km_est` follows it.
+
+`fuel_system` and `fuel_type` carry the numeric code of SAE J1979 (PIDs 03, bank 1, and 51). The dashboard shows their
+meaning and both CSV files have its name (`closed_loop`, `ethanol`); a code outside the tables stays a number. Code 4 of
+`fuel_system` (`open_loop_load`) means high load or fuel cut: the standard does not tell them apart.
+
+Slow signals are read in turns and repeated in the samples between two readings (up to a few seconds, or 30 s for
+`baro_kpa`, `ambient_c`, `oil_c`, `fuel_type`, `ethanol_pct` and `odometer_km`), so two sensors of the same part are not
+read at the same instant.
+
 Known keys map to typed columns. Unknown keys with finite numeric values go to the `extra` JSONB column
 (future signals, e.g. from CAN reverse engineering). Non-finite numbers (NaN, ±Inf) are rejected.
 
@@ -174,7 +191,7 @@ Migrations are embedded (`embed.FS`), applied at start-up in order, each in a tr
    `timestamp,epoch_ms,speed_kmh,rpm,coolant_c,load_pct,timing_deg,pedal_pct,throttle_pct,cmd_throttle_pct,map_kpa,intake_c,stft_pct,ltft_pct,o2_b1s1_v,voltage_v,fuel_level_pct,fuel_rate_lph_est,alerts,event`
    (`timestamp` ISO-8601 with offset in `DISPLAY_TIMEZONE`, dot decimals, empty cell for null, alerts joined by
    `|`). Signals stored in `extra` (e.g. `o2_b1s2_v`, `fuel_liters_est`, `fuel_range_km_est`) follow `event`, one
-   column per name found in the session, in alphabetical order; a session without them has only the fixed columns.
+   column per name found in the session, in alphabetical order, with coded signals by name; a session without them has only the fixed columns.
    The app's own CSV places its columns in a different order, so read both files by column name.
    `Content-Disposition: attachment; filename="obd-ii-<session id>.csv"`.
 10. `GET /api/v1/live?source=obd|sim&device=phone` — `{"session_id":"…","device":"phone","source":"obd","sample":{...},"session":{...}}`
@@ -309,7 +326,11 @@ Multi-stage `Dockerfile`: `golang:1.27.3-alpine` builder (`CGO_ENABLED=0`, `-tri
 Migration `0003_diagnostics.sql` adds `diagnostics(session_id UUID NOT NULL REFERENCES sessions(id)
 ON DELETE CASCADE, t TIMESTAMPTZ NOT NULL, data JSONB NOT NULL, PRIMARY KEY(session_id,t))` and an index on
 `t DESC`. Each snapshot is a JSON object with a positive `t` (epoch ms) and a required `reason`:
-`connect`, `manual`, `before_clear` or `after_clear`; any other reason matching `[a-z][a-z0-9_]{0,63}` is kept.
+`connect`, `manual`, `before_clear`, `after_clear` or `event`; any other reason matching `[a-z][a-z0-9_]{0,63}` is kept.
+`event` is the reading the app takes by itself about 10 s after a stall or a manual mark. The optional `events`
+array, `[{"t":1793981461775,"label":"desligou_sozinho_1","automatic":true}]`, lists the events the snapshot was the first
+to follow; a snapshot of another reason carries it when it came first (for example `connect` after a lost link). A server that
+still refuses `event` answers 400: the app logs it and the reading stays only in the file on the phone.
 The whole snapshot must be at most 64 KiB.
 Every other field may be missing or null. Future fields are kept; the ECU does not need to support every
 PID. The JSON is stored as is in JSONB (unknown fields are not dropped).
@@ -321,7 +342,29 @@ PID. The JSON is stored as is in JSONB (unknown fields are not dropped).
 `monitors[].name`: `misfire`, `fuel_system`, `components`, `catalyst`, `heated_catalyst`, `evap`,
 `secondary_air`, `ac_refrigerant`, `o2_sensor`, `o2_heater`, `egr`. `available` and `complete` tell whether
 the self-test is supported and finished. `fuel_system`: `open_loop_cold`, `closed_loop`, `open_loop_load`,
-`open_loop_fault` or `closed_loop_fault`.
+`open_loop_fault`, `closed_loop_fault` or `engine_off`. `cycle_monitors` has the same format for the current driving cycle
+(PID 41); there `available` means that the self-test is enabled in this cycle.
+
+Every field above is about the engine ECU. `other_ecus` is present only when other ECUs answer OBD-II, one object each:
+
+```json
+{"other_ecus":[{"ecu_id":"18DAF118","mil_on":false,"dtc_count":1,"calibration_id":"EXAMPLE-01","ecu_name":null,"dtcs":{"stored":["P0741"],"pending":[]}},{"ecu_id":"18DAF128"}]}
+```
+
+An ECU without `dtcs` did not answer in this reading. A missing list inside `dtcs` was not reported by the ECU, which is
+not the same as an empty one. The dashboard shows each ECU by its CAN ID and does not guess what it controls.
+
+`test_results` has the engine's self-test results (OBD-II mode 06), one array each, the failed and the closest to a limit first:
+
+```json
+{"test_results":[["A4","0C",132,null,120,""],["01","05",0.045,null,0.1,"s"],["E1","90",1184,null,4096,null],["3C","83",null,null,null,"Pa"]],"test_results_omitted":2}
+```
+
+The items are monitor and test (hex IDs of SAE J1979), value, minimum, maximum and unit. A null value means that the car has
+not run the test yet, a null limit is an open one, and a null unit means raw numbers whose scaling the app does not know
+(`""` is a number without unit). A test passes when the value is within the limits, both included. Without the field the
+results were not read (older apps, `event` and `after_clear`, a car without CAN, or a failed reading); an empty array means
+that the car does not report them. `test_results_omitted` counts the ones with more margin left out to respect the size of a `DIAG` line.
 
 `values` and `freeze_frame.values` use the sample signal names, plus `run_time_s`,
 `distance_mil_km`, `distance_since_clear_km`, `warmups_since_clear`, `baro_kpa`, `o2_b1s2_v`,

@@ -1,3 +1,4 @@
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -27,6 +28,12 @@ DECODERS = {
     "42": lambda b: int.from_bytes(b, "big") / 1000,
     "49": lambda b: b[0] * 100 / 255,
     "4C": lambda b: b[0] * 100 / 255,
+    "03": lambda b: b[0],
+    "1F": lambda b: int.from_bytes(b, "big"),
+    "33": lambda b: b[0],
+    "45": lambda b: b[0] * 100 / 255,
+    "47": lambda b: b[0] * 100 / 255,
+    "4A": lambda b: b[0] * 100 / 255,
 }
 
 
@@ -39,6 +46,7 @@ class PidTests(unittest.TestCase):
             "11": [0, 8, 35, 100], "14": [0.05, 0.45, 0.85, 1.275],
             "2F": [0, 55, 100], "42": [0, 12.4, 14.1, 65.535],
             "49": [0, 35, 100], "4C": [0, 35, 100],
+            "03": [0, 2, 4], "1F": [0, 512, 65535], "33": [92], "45": [0, 27], "47": [35], "4A": [35],
         }
         for pid, values in samples.items():
             for value in values:
@@ -59,12 +67,25 @@ class SessionTests(unittest.TestCase):
         self.assertTrue(self.session.handle("PIDS 0C,GG", 0)[0].startswith("ERR PIDS"))
         self.assertEqual(self.session.handle("RATE 100", 0), ["OK RATE"])
         self.assertTrue(self.session.handle("RATE 99", 0)[0].startswith("ERR RATE"))
-        self.assertEqual(self.session.handle("START", 0), ["OK START"])
+        started = self.session.handle("START", 0)
+        self.assertEqual(started[0], "OK START")
+        self.assertIn('"reason":"connect"', started[1])
         self.assertIsNotNone(self.session.next_sample(0.2))
         self.assertEqual(self.session.handle("STOP", 0), ["OK STOP"])
         self.assertIsNone(self.session.next_sample(0.4))
         self.assertEqual(self.session.handle("DTC", 0), ["DTC stored= pending=", "OK DTC"])
         self.assertTrue(self.session.handle("BOGUS", 0)[0].startswith("ERR BOGUS"))
+
+    def test_diagnostics_list_only_the_pids_of_the_car(self):
+        line, done = Session(self.engine, {"49"}).handle("DIAG", 0)
+        self.assertEqual(done, "OK DIAG")
+        snapshot = json.loads(line.removeprefix("DIAG "))
+        self.assertIn("0C", snapshot["supported_pids"])
+        self.assertNotIn("49", snapshot["supported_pids"])
+        self.assertLess(len(line), 8192)
+        self.assertEqual({len(result) for result in snapshot["test_results"]}, {6})
+        event = Session(self.engine).handle("DIAG event", 0)[0]
+        self.assertNotIn("test_results", json.loads(event.removeprefix("DIAG ")))
 
     def test_sample_format_and_unsupported(self):
         session = Session(self.engine, {"49"})

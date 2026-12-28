@@ -32,7 +32,10 @@ import androidx.compose.ui.unit.sp
 import io.github.eliasmeireles.obdblackbox.data.SourceStatus
 import io.github.eliasmeireles.obdblackbox.data.bridge.DtcReading
 import io.github.eliasmeireles.obdblackbox.data.upload.UploadStatus
+import io.github.eliasmeireles.obdblackbox.data.trips.TripFile
 import io.github.eliasmeireles.obdblackbox.data.video.BlackBoxState
+import io.github.eliasmeireles.obdblackbox.ui.trips.TripActions
+import io.github.eliasmeireles.obdblackbox.ui.trips.TripsScreen
 import io.github.eliasmeireles.obdblackbox.session.DashboardState
 import io.github.eliasmeireles.obdblackbox.ui.dashboard.DashboardScreen
 import io.github.eliasmeireles.obdblackbox.ui.diagnostics.AdapterSettings
@@ -71,6 +74,8 @@ fun MainScreen(
     recent: List<RecentRecording>,
     videoActions: VideoActions,
     onMonitoringChange: (Boolean) -> Unit,
+    trips: List<TripFile>,
+    tripActions: TripActions,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.DASHBOARD) }
     Column(
@@ -90,20 +95,27 @@ fun MainScreen(
             MainMenu(tab, onScreen = { tab = it }, actions = actions, videoCount = videos.size)
         }
         if (monitoring) AlertBanner(state.alerts) else StoppedBanner { onMonitoringChange(true) }
-        if (tab != Tab.DASHBOARD) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TabChip(text(R.string.msg_painel_298), selected = false) { tab = Tab.DASHBOARD }
-                Text(tab.label, color = AppColors.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
+        state.recordingProblem?.let { RecordingProblemBanner(it) }
+        // Viagens has screens inside it, so it draws its own header.
+        if (tab != Tab.DASHBOARD && tab != Tab.TRIPS) ScreenHeader(text(R.string.msg_painel_298), tab.label) { tab = Tab.DASHBOARD }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 Tab.DASHBOARD -> DashboardScreen(state)
+                Tab.TRIPS -> TripsScreen(trips, state.recordingName, upload.enabled, tripActions, onHome = { tab = Tab.DASHBOARD })
                 Tab.VIDEOS -> VideosScreen(videos, recent, videoActions)
                 Tab.DIAGNOSTICS -> DiagnosticsScreen(state, upload, server, vehicle, source, BridgeDtcs(dtcs, canReadDtcs, onReadDtcs), Settings(simulation, onSimulationChange, orientation, onOrientationChange, adapter, preferences), engine)
             }
         }
-        // Marcar evento and the upload status belong to the Painel; Dados and Vídeos keep the whole screen.
+        // Marcar evento and the upload status belong to the Painel; the other screens keep the whole screen.
         if (!landscape && tab == Tab.DASHBOARD) ActionBar(actions, upload)
+    }
+}
+
+/** Back chip and title of the screens opened from the menu. */
+@Composable
+internal fun ScreenHeader(back: String, title: String, onBack: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        TabChip(back, selected = false, onClick = onBack)
+        Text(title, color = AppColors.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     }
 }
