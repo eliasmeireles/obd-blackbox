@@ -354,6 +354,18 @@ Every field above is about the engine ECU. `other_ecus` is present only when oth
 An ECU without `dtcs` did not answer in this reading. A missing list inside `dtcs` was not reported by the ECU, which is
 not the same as an empty one. The dashboard shows each ECU by its CAN ID and does not guess what it controls.
 
+`test_results` has the engine's self-test results (OBD-II mode 06), one array each, the failed and the closest to a limit first:
+
+```json
+{"test_results":[["A4","0C",132,null,120,""],["01","05",0.045,null,0.1,"s"],["E1","90",1184,null,4096,null],["3C","83",null,null,null,"Pa"]],"test_results_omitted":2}
+```
+
+The items are monitor and test (hex IDs of SAE J1979), value, minimum, maximum and unit. A null value means that the car has
+not run the test yet, a null limit is an open one, and a null unit means raw numbers whose scaling the app does not know
+(`""` is a number without unit). A test passes when the value is within the limits, both included. Without the field the
+results were not read (older apps, `event` and `after_clear`, a car without CAN, or a failed reading); an empty array means
+that the car does not report them. `test_results_omitted` counts the ones with more margin left out to respect the size of a `DIAG` line.
+
 `values` and `freeze_frame.values` use the sample signal names, plus `run_time_s`,
 `distance_mil_km`, `distance_since_clear_km`, `warmups_since_clear`, `baro_kpa`, `o2_b1s2_v`,
 `relative_throttle_pct`, `throttle_b_pct`, `pedal_e_pct` and `obd_standard`. The dashboard shows

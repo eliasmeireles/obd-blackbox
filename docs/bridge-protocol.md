@@ -98,6 +98,9 @@ The JSON snapshot contains `t` (Unix milliseconds), `reason`, `adapter`, `protoc
 When other ECUs answer OBD-II, `other_ecus` has one object for each: `ecu_id`, `mil_on`, `dtc_count`, `calibration_id`,
 `ecu_name` and `dtcs`; without `dtcs`, that ECU did not answer. They are read after the engine. Samples must always come from
 the engine ECU, also while and after another one is read.
+`test_results` (format in `backend-spec.md`) has the engine's mode 06 results, read on `connect`, `manual` and `before_clear`
+only, after everything else, so that a failure there does not cost the codes. When the line would exceed the limit, the
+bridge drops results from the end of the list, never codes, and reports how many in `test_results_omitted`.
 Unavailable scalar fields are omitted; clients must distinguish unavailable data from a confirmed negative result.
 
 `DTC CLEAR` reads and saves a snapshot with reason `before_clear`, sends it as `DIAG <json>`, runs OBD mode 04,
