@@ -126,6 +126,7 @@ class MonitorSessionTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
         val rows = mutableListOf<TelemetryRow>()
         override val name = "memory.csv"
         override fun record(row: TelemetryRow) { rows += row }
+        override fun recordDiagnostic(json: String) = Unit
         override fun close() = Unit
     }
 

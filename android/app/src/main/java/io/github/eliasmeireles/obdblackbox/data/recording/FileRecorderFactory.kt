@@ -4,7 +4,7 @@ import java.io.File
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
-/** Creates one CSV per session in [directory], e.g. obd-sim-20261105-205500.csv. */
+/** Creates one CSV per session in [directory], e.g. obd-sim-20261105-205500.csv, with its [DiagnosticFile] next to it. */
 class FileRecorderFactory(
     private val directory: File,
     private val now: () -> LocalDateTime = LocalDateTime::now,
@@ -15,6 +15,7 @@ class FileRecorderFactory(
     override fun create(session: SessionInfo): SessionRecorder {
         directory.mkdirs()
         val file = File(directory, "obd-${session.vehicle.replace(unsafeName, "_").take(48)}-${session.kind.fileTag}-${now().format(stamp)}-${session.id.take(8)}.csv")
-        return CsvRecorder(file.name, file.bufferedWriter())
+        val diagnostics = DiagnosticFile(File(directory, "${file.nameWithoutExtension}.diagnostics.jsonl"))
+        return CsvRecorder(file.name, file.bufferedWriter(), diagnostics)
     }
 }

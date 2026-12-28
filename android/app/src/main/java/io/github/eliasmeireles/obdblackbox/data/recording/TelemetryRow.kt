@@ -22,6 +22,9 @@ interface SessionRecorder : AutoCloseable {
     val name: String
 
     fun record(row: TelemetryRow)
+
+    /** Stores one full ECU reading (JSON) durably before returning; throws when it could not be stored. */
+    fun recordDiagnostic(json: String)
 }
 
 fun interface RecorderFactory {

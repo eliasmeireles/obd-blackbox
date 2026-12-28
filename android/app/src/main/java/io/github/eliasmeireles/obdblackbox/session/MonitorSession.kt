@@ -78,6 +78,13 @@ class MonitorSession(
         return recording!!
     }
 
+    /** Stores a diagnostic reading in the current recording; throws when it could not be stored. */
+    @Synchronized
+    fun recordDiagnostic(json: String) {
+        recordingSession()
+        recorder!!.recordDiagnostic(json)
+    }
+
     @Synchronized
     private fun closeRecording() {
         recorder?.close()
