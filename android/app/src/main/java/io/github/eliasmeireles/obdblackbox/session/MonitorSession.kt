@@ -15,10 +15,11 @@ import io.github.eliasmeireles.obdblackbox.domain.VehicleSnapshot
 import io.github.eliasmeireles.obdblackbox.domain.alerts.AlertRules
 import io.github.eliasmeireles.obdblackbox.domain.events.RecordedEvent
 import io.github.eliasmeireles.obdblackbox.domain.events.StallDetector
-import io.github.eliasmeireles.obdblackbox.domain.fuel.FuelEstimator
+import io.github.eliasmeireles.obdblackbox.domain.fuel.FuelAdjustment
+import io.github.eliasmeireles.obdblackbox.domain.fuel.FuelAdjustmentStore
 import io.github.eliasmeireles.obdblackbox.domain.fuel.FuelHistoryStore
-import io.github.eliasmeireles.obdblackbox.domain.fuel.FuelRange
-import io.github.eliasmeireles.obdblackbox.domain.fuel.FuelRangeEstimator
+import io.github.eliasmeireles.obdblackbox.domain.fuel.FuelTracker
+import io.github.eliasmeireles.obdblackbox.domain.fuel.TankFuel
 import io.github.eliasmeireles.obdblackbox.domain.trip.TripStats
 import io.github.eliasmeireles.obdblackbox.R
 import java.util.UUID
@@ -41,19 +42,21 @@ class MonitorSession(
     private val scope: CoroutineScope,
     private val alertRules: AlertRules = AlertRules(),
     private val vehicle: VehicleProfile = VehicleProfile(),
-    private val fuel: FuelEstimator = vehicle.fuelEstimator(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = System::currentTimeMillis,
     private val newId: () -> String = { UUID.randomUUID().toString() },
     fuelHistoryStore: FuelHistoryStore = FuelHistoryStore.NONE,
+    fuelAdjustmentStore: FuelAdjustmentStore = FuelAdjustmentStore.NONE,
     private val onEvent: (RecordedEvent) -> Unit = {},
 ) {
-    private val realFuelRange = FuelRangeEstimator(fuelHistoryStore, vehicle.tankCapacityL)
-    private val simulatedFuelRange = FuelRangeEstimator(tankCapacityL = vehicle.tankCapacityL)
+    private val realFuel = FuelTracker(vehicle.fuelEstimator(), vehicle.tankCapacityL, fuelHistoryStore, fuelAdjustmentStore)
+    private val simulatedFuel = FuelTracker(vehicle.fuelEstimator(), vehicle.tankCapacityL)
 
     /** Starts with the remembered average, so the range shows before the first reading arrives. */
     private val _state = MutableStateFlow(
-        DashboardState(sourceKind = source.kind, fuelRange = if (source.kind == SourceKind.OBD) realFuelRange.current() else FuelRange()),
+        DashboardState(sourceKind = source.kind, fuelAdjustment = realFuel.adjustment).let {
+            if (source.kind == SourceKind.OBD) it.copy(fuelRange = realFuel.currentRange(), fuelBasis = realFuel.basis) else it
+        },
     )
     val state: StateFlow<DashboardState> = _state.asStateFlow()
 
@@ -118,7 +121,7 @@ class MonitorSession(
             try {
                 source.snapshots().collect(::process)
             } finally {
-                realFuelRange.flush()
+                realFuel.flush()
                 closeRecording()
             }
         }
@@ -149,7 +152,7 @@ class MonitorSession(
 
     fun stop() {
         job?.cancel()
-        realFuelRange.flush()
+        realFuel.flush()
         job = null
     }
 
@@ -159,23 +162,44 @@ class MonitorSession(
         // A bridge may keep sending empty samples with the ignition off; they are recorded but do not prolong the trip.
         if (recorderKind != source.currentKind() || snapshot.values.isNotEmpty()) recordingSession()
         lastReadingAt = clock()
-        val lph = fuel.litersPerHour(snapshot)
-        val range = (if (source.currentKind() == SourceKind.OBD) realFuelRange else simulatedFuelRange).advance(snapshot, lph)
+        val fuel = (if (source.currentKind() == SourceKind.OBD) realFuel else simulatedFuel).advance(snapshot)
+        val lph = fuel.litersPerHour
         val alerts = alertRules.evaluate(snapshot)
         val event = nextEvent(snapshot)
-        recorder!!.record(TelemetryRow(snapshot, lph, alerts, event, range.litersLeft, range.rangeKm))
+        recorder!!.record(TelemetryRow(snapshot, lph, alerts, event, fuel.range.litersLeft, fuel.range.rangeKm))
         event?.let(::announce)
         _state.update { current ->
             current.copy(
                 snapshot = snapshot,
                 fuelRateLph = lph,
-                fuelRange = range,
-                instantKmPerLiter = fuel.kmPerLiter(snapshot[Signal.SPEED], lph),
+                fuelBasis = fuel.basis,
+                fuelRange = fuel.range,
+                fuelAdjustment = realFuel.adjustment,
+                instantKmPerLiter = fuel.kmPerLiter,
                 trip = current.trip.advance(snapshot.timestampMs, snapshot[Signal.SPEED], lph),
                 alerts = alerts,
                 eventCount = current.eventCount + if (event != null) 1 else 0,
                 lastEvent = event ?: current.lastEvent,
             )
+        }
+    }
+
+    /** Refills are the person's word about the real car; they work with the car off and never touch a simulation. */
+    fun refill(liters: Double?, full: Boolean, tank: TankFuel) = changeFuel { it.refill(liters, full, tank) }
+
+    fun markFull(tank: TankFuel) = changeFuel { it.markFull(tank) }
+
+    fun setTankFuel(tank: TankFuel) = changeFuel { it.setTank(tank) }
+
+    fun undoRefill() = changeFuel { it.undoRefill() }
+
+    fun averageAfter(next: FuelAdjustment): Double? = realFuel.averageAfter(next)
+
+    private fun changeFuel(change: (FuelTracker) -> Unit) {
+        change(realFuel)
+        _state.update { current ->
+            val next = current.copy(fuelAdjustment = realFuel.adjustment)
+            if (current.sourceKind == SourceKind.OBD) next.copy(fuelRange = realFuel.currentRange(), fuelBasis = realFuel.basis) else next
         }
     }
 

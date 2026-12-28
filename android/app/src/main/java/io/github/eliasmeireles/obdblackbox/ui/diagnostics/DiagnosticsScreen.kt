@@ -52,12 +52,13 @@ fun DiagnosticsScreen(
             items(state.alerts) { ValueRow(it.message, "", "", it.severity.level().color) }
         }
         settingsSection(settings)
-        vehicleSection(vehicle)
+        vehicleSection(vehicle, state.fuelAdjustment.let { it.adjusted || it.sinceFull != null })
+        refuelSection(vehicle, state)
         engineSection(engine, source is SourceStatus.Connected)
         bridgeSection(source, if (engine.supported && engine.snapshot != null) dtcs.copy(canRead = false) else dtcs)
         signalSections(state, engine.snapshot?.takeIf { engine.supported }?.supportedPids.orEmpty())
         item { SectionTitle(text(R.string.msg_calculados)) }
-        item { ValueRow(text(R.string.msg_consumo_estimado), state.fuelRateLph.formatPtOrDash(2), text(R.string.unit_fuel_rate)) }
+        item { ValueRow(text(R.string.msg_consumo_value, state.fuelBasis.label), state.fuelRateLph.formatPtOrDash(2), text(R.string.unit_fuel_rate)) }
         item { ValueRow(text(R.string.msg_consumo_instantaneo), state.instantKmPerLiter.formatPtOrDash(1), text(R.string.unit_economy)) }
         item { SectionTitle(text(R.string.msg_gravacao_406)) }
         item {
