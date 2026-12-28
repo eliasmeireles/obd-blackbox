@@ -44,7 +44,7 @@ internal fun RefuelDialog(adjustment: FuelAdjustment, tankCapacityL: Double, ask
     val refused = refill in REFUSALS
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = AppColors.SurfaceHigh,
+        containerColor = AppColors.Surface,
         title = {
             DialogSystemBars()
             Text(text(R.string.msg_abasteci), color = AppColors.Text)
