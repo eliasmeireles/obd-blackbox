@@ -8,6 +8,12 @@ import protocol
 import pids
 from engine import Engine
 
+# Mode 06, worst first: monitor, test, value, min, max and unit (null: raw numbers); all null: not run yet.
+TEST_RESULTS = [
+    ["A4", "0C", 132, None, 120, ""], ["21", "81", 0.62, None, 0.7, ""], ["42", "82", 0.85, 0.3, 2, "A"],
+    ["01", "05", 0.045, None, 0.1, "s"], ["E1", "90", 1184, None, 4096, None], ["3C", "83", None, None, None, "Pa"],
+]
+
 
 class Session:
     def __init__(self, engine: Engine, unsupported: set[str] | None = None):
@@ -52,11 +58,14 @@ class Session:
         names = ("misfire", "fuel_system", "components", "catalyst", "o2_sensor", "o2_heater")
         monitors = [{"name": name, "available": True, "complete": True} for name in names]
         cycle = [{"name": name, "available": name != "catalyst", "complete": name != "o2_sensor"} for name in names]
-        return "DIAG " + json.dumps({
+        snapshot = {
             "t": round(time.time() * 1000), "reason": reason, "adapter": "fake-bridge", "mil_on": bool(self.engine.stored),
             "dtc_count": len(self.engine.stored), "monitors": monitors, "cycle_monitors": cycle, "supported_pids": supported,
             "values": {}, "dtcs": {"stored": self.engine.stored, "pending": self.engine.pending, "permanent": []},
-        }, separators=(",", ":"))
+        }
+        if reason in ("connect", "manual", "before_clear"):
+            snapshot["test_results"] = TEST_RESULTS
+        return "DIAG " + json.dumps(snapshot, separators=(",", ":"))
 
     def next_sample(self, now: float) -> str | None:
         if not self.started:
