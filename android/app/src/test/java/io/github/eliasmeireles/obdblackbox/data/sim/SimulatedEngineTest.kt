@@ -26,9 +26,9 @@ class SimulatedEngineTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
 
     @Test fun `stall weakens the engine, triggers alerts and dies`() {
         val engine = SimulatedEngine(Random(1))
-        run(engine, 2.0)
+        run(engine, 45.0) // the mixture is only judged with a warm engine
         engine.requestStall()
-        val samples = run(engine, 14.0)
+        val samples = run(engine, 27.0)
         val rules = AlertRules()
         val alerts = samples.flatMap { s -> rules.evaluate(s).map { it.id } }.toSet()
         assertTrue(alerts.containsAll(listOf(AlertId.IDLE_DROP, AlertId.NO_THROTTLE_RESPONSE, AlertId.LEAN_MIXTURE)))
