@@ -48,6 +48,7 @@ class BridgeSource(
     private val commandTimeoutMs: Long = 60_000,
     private val saveDiagnostic: (ReceivedDiagnostic) -> Unit = {},
     private val log: AppLog = AppLog.NONE,
+    private val retryWait: RetryWait = RetryWait.NEVER,
 ) : VehicleDataSource, DtcReader, DiagnosticsReader {
 
     override val kind = SourceKind.OBD
@@ -67,20 +68,32 @@ class BridgeSource(
     /** Whether the latest reading was stored; it comes right before the OK of the command that asked for it. */
     @Volatile private var latestSaved = true
 
+    /** When the car last gave a reading with data, or the fast pace last started over. */
+    private var lastActivityAt = 0L
+
     /**
-     * Reconnects forever. Failed attempts in a row wait longer, up to [MAX_RETRY_DELAY_MS], so a parked car (adapter
-     * off) does not keep the radio busy all night; a session that reached the bridge resets the wait.
+     * Reconnects forever. Failed attempts in a row wait longer, up to [MAX_RETRY_DELAY_MS]; a session that reached the
+     * bridge resets the wait. After [REST_AFTER_MS] without the car, one attempt every [REST_MS] is enough: a parked
+     * car must not keep the radio and the processor busy all night.
      */
     override fun snapshots(): Flow<VehicleSnapshot> = channelFlow {
         var failures = 0
+        lastActivityAt = clock()
         while (isActive) {
             _status.value = SourceStatus.Connecting
             val reason = withContext(ioDispatcher) { session { send(it) } }
             failures = if (_status.value is SourceStatus.Connected) 0 else failures + 1
             _status.value = SourceStatus.Disconnected(reason)
-            delay(minOf(retryDelayMs shl minOf(failures, 3), maxOf(retryDelayMs, MAX_RETRY_DELAY_MS)))
+            if (!carIsAway()) {
+                delay(minOf(retryDelayMs shl minOf(failures, 3), maxOf(retryDelayMs, MAX_RETRY_DELAY_MS)))
+            } else if (retryWait.rest(REST_MS)) {
+                failures = 0
+                lastActivityAt = clock()
+            }
         }
     }
+
+    private fun carIsAway() = clock() - lastActivityAt >= REST_AFTER_MS && retryWait.mayRest
 
     /**
      * One connection, until it drops. Reads block a thread, so a watcher closes the link as soon as the
@@ -159,9 +172,17 @@ class BridgeSource(
                 is BridgeMessage.Ok -> commands.complete(message.command, resultOf(message.command))
                 is BridgeMessage.Err -> commands.complete(message.command, DiagnosticResult(false, message.reason))
                 is BridgeMessage.Hello -> onHello(link, message)
-                is BridgeMessage.Sample -> emit(snapshotOf(message))
+                is BridgeMessage.Sample -> {
+                    val snapshot = snapshotOf(message)
+                    if (snapshot.values.isNotEmpty()) lastActivityAt = clock()
+                    emit(snapshot)
+                }
                 is BridgeMessage.Dtcs -> _dtcs.value = DtcReading(message.stored, message.pending, clock())
-                is BridgeMessage.Status -> _status.update { (it as? SourceStatus.Connected)?.copy(bus = message.bus) ?: it }
+                is BridgeMessage.Status -> {
+                    _status.update { (it as? SourceStatus.Connected)?.copy(bus = message.bus) ?: it }
+                    // An adapter that stays powered in a parked car would be asked all night: let it go and rest.
+                    if (message.bus != "ok" && carIsAway()) throw IOException(text(R.string.source_car_off))
+                }
                 else -> Unit
             }
         }
@@ -190,5 +211,7 @@ class BridgeSource(
         const val DEFAULT_PERIOD_MS = 200L
         private const val RETRY_DELAY_MS = 3_000L
         private const val MAX_RETRY_DELAY_MS = 15_000L
+        const val REST_AFTER_MS = 5 * 60_000L
+        const val REST_MS = 5 * 60_000L
     }
 }

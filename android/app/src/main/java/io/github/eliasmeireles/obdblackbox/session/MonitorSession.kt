@@ -79,10 +79,13 @@ class MonitorSession(
     private var recorder: SessionRecorder? = null
     private var recorderKind: SourceKind? = null
     private var recording: SessionInfo? = null
+    private var stopped = false
 
     /** The recording of the current trip; called when the car answers, so it opens another one after a long pause. */
     @Synchronized
     fun recordingSession(): SessionInfo {
+        // Nobody would close a recording opened now.
+        check(!stopped) { "the monitoring has stopped" }
         val kind = source.currentKind()
         val now = clock()
         val newTrip = now - lastActivityAt > TripStats.TRIP_GAP_MS
@@ -170,15 +173,23 @@ class MonitorSession(
         job?.let { eventDiagnostics.onEvent(event, scope + it + ioDispatcher) }
     }
 
+    /**
+     * Ends the session for good; a new one is created to monitor again. The recording is closed here and not only when
+     * the reading job ends, which may take seconds if it is blocked connecting to the adapter.
+     */
+    @Synchronized
     fun stop() {
+        stopped = true
         job?.cancel()
         realFuel.flush()
         job = null
+        closeRecording()
     }
 
     /** Synchronized with [recordingSession]: a diagnostic, from another thread, may close the recording in use. */
     @Synchronized
     private fun process(snapshot: VehicleSnapshot) {
+        if (stopped) return
         // A bridge may keep sending empty samples with the ignition off; they are recorded but do not prolong the trip.
         val openFailure = runCatching {
             if (recorder == null || recorderKind != source.currentKind() || snapshot.values.isNotEmpty()) recordingSession()

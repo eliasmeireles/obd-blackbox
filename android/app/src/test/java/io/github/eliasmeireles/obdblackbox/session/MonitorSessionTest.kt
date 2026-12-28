@@ -30,6 +30,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -403,6 +404,20 @@ class MonitorSessionTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
         trips.read(60 * MINUTE, Signal.RPM to 0.0, Signal.SPEED to 0.0)
         assertEquals(listOf(null), trips.recorders.last().rows.takeLast(1).map { it.event })
         trips.session.stop()
+    }
+
+    @Test fun `stop closes the recording at once and ignores what arrives later`() = runTest {
+        val trips = Trips(this)
+        trips.session.start()
+        trips.drive(0)
+        val rows = trips.recorders.single().rows.size
+        trips.session.stop()
+        assertEquals(true, trips.recorders.single().closed)
+        assertNull(trips.session.state.value.recordingName)
+        trips.drive(2_000)
+        assertEquals(rows, trips.recorders.single().rows.size)
+        assertTrue(runCatching { trips.session.recordDiagnostic("{}") }.isFailure)
+        assertEquals(1, trips.recorders.size)
     }
 
     @Test fun `samples the ECU did not answer do not keep the trip open`() = runTest {

@@ -51,12 +51,13 @@ import io.github.eliasmeireles.obdblackbox.data.upload.WebSocketMonitorApiClient
 import io.github.eliasmeireles.obdblackbox.domain.alerts.Alert
 import io.github.eliasmeireles.obdblackbox.domain.alerts.CriticalAlertGate
 import io.github.eliasmeireles.obdblackbox.service.AlertNotifications
+import io.github.eliasmeireles.obdblackbox.service.MonitorPower
 import io.github.eliasmeireles.obdblackbox.session.MonitorSession
 import io.github.eliasmeireles.obdblackbox.ui.DisplayPreferences
 import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -81,7 +82,7 @@ class AppContainer(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val uploadPolicy = UploadPolicy(context.getString(R.string.server_api_url))
     private val queue = uploadPolicy.queue { SqliteUploadQueue(context) }
-    private val started = AtomicBoolean(false)
+    private var running: Job? = null
 
     val logsDirectory: File = File(context.getExternalFilesDir(null) ?: context.filesDir, "logs")
     val serverConfig: ServerConfigStore = PreferencesServerConfigStore(context)
@@ -95,6 +96,7 @@ class AppContainer(context: Context) {
     )
     val log = RemoteLog(queue, uploadSignal, enabled = uploadPolicy.enabled)
     val uploader = Uploader(queue, apiClient, serverConfig, signal = uploadSignal, enabled = uploadPolicy.enabled, log = log)
+    val power = MonitorPower(appContext, log) { sourceConfig.load().bluetooth?.address }
     val blackBox = BlackBoxController()
     val alertNotifications = AlertNotifications(appContext)
     private val alertGate = CriticalAlertGate()
@@ -112,16 +114,44 @@ class AppContainer(context: Context) {
     private val _monitor = MutableStateFlow(newMonitor(sourceConfig.load()))
     val monitor: StateFlow<Monitor> = _monitor.asStateFlow()
 
-    /** Starts reading/recording and the upload loop once per process. */
+    private val _stopped = MutableStateFlow(false)
+
+    /** True after [stop], until the monitoring starts again. */
+    val stopped: StateFlow<Boolean> = _stopped.asStateFlow()
+
+    /** Starts reading/recording and the upload loop; does nothing while they are running. */
+    @Synchronized
     fun start() {
-        if (!started.compareAndSet(false, true)) return
+        val previous = running
+        if (previous?.isActive == true) return
+        if (_stopped.value) _monitor.value = newMonitor(sourceConfig.load())
+        _stopped.value = false
         log.log(LogLevel.INFO, "app", "app started: version ${appVersion(appContext)}, Android ${Build.VERSION.RELEASE}, ${Build.MODEL}, source ${describe(_monitor.value.config)}")
-        _monitor.value.session.start()
-        uploadPolicy.startUploader { scope.launch(Dispatchers.IO) { uploader.run() } }
-        scope.launch { logSourceChanges() }
-        scope.launch {
-            uploader.status.map { it.lastError }.distinctUntilChanged().filterNotNull().collect { log.log(LogLevel.WARN, "upload", it) }
+        startSession(_monitor.value)
+        running = scope.launch {
+            // Two upload loops at once would send the same batch twice.
+            uploadPolicy.startUploader { launch(Dispatchers.IO) { previous?.join(); uploader.run() } }
+            launch { logSourceChanges() }
+            launch {
+                uploader.status.map { it.lastError }.distinctUntilChanged().filterNotNull().collect { log.log(LogLevel.WARN, "upload", it) }
+            }
         }
+    }
+
+    /** Closes the recording and every connection. What was not uploaded stays queued for the next [start]. */
+    @Synchronized
+    fun stop() {
+        if (running?.isActive != true) return
+        log.log(LogLevel.INFO, "app", "monitoring stopped")
+        running?.cancel()
+        _monitor.value.session.stop()
+        power.setMonitoring(false)
+        _stopped.value = true
+    }
+
+    private fun startSession(monitor: Monitor) {
+        power.setMonitoring(monitor.source !is IdleSource)
+        monitor.session.start()
     }
 
     private suspend fun logSourceChanges() {
@@ -140,7 +170,7 @@ class AppContainer(context: Context) {
         previous.session.stop()
         val next = newMonitor(config)
         _monitor.value = next
-        if (started.get()) next.session.start()
+        if (running?.isActive == true) startSession(next)
     }
 
     fun updateVehicle(profile: VehicleProfile) {
@@ -185,8 +215,8 @@ class AppContainer(context: Context) {
 
     private fun createSource(config: SourceConfig, save: (ReceivedDiagnostic) -> Unit): VehicleDataSource {
         if (config.simulation) return SimulatedSource()
-        config.tcpEndpoint()?.let { (host, port) -> return BridgeSource(TcpBridgeTransport(host, port), saveDiagnostic = save, log = log) }
-        config.bluetooth?.let { return BridgeSource(ElmBluetoothTransport(appContext, it, elmTrace), saveDiagnostic = save, log = log) }
+        config.tcpEndpoint()?.let { (host, port) -> return BridgeSource(TcpBridgeTransport(host, port), saveDiagnostic = save, log = log, retryWait = power) }
+        config.bluetooth?.let { return BridgeSource(ElmBluetoothTransport(appContext, it, elmTrace), saveDiagnostic = save, log = log, retryWait = power) }
         return IdleSource()
     }
 }

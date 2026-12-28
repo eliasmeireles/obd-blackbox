@@ -5,10 +5,15 @@ import io.github.eliasmeireles.obdblackbox.data.recording.CompositeRecorder
 import io.github.eliasmeireles.obdblackbox.data.recording.FileRecorderFactory
 import io.github.eliasmeireles.obdblackbox.data.recording.SessionInfo
 import kotlin.io.path.createTempDirectory
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -335,5 +340,17 @@ class UploaderTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
         assertEquals(UploadOutcome.NOT_CONFIGURED, uploader.runOnce())
         assertEquals(1, client.disconnects)
         assertEquals(0, client.connections)
+    }
+
+    @Test fun `stopping closes the connection and keeps what was not sent`() = runBlocking {
+        val client = FakeClient(samplesResult = ApiResult.Failed(null, "sem rede"), live = true)
+        val queue = queueWith(3)
+        val uploader = Uploader(queue, client, configured)
+        val job = launch(Dispatchers.IO) { uploader.run() }
+        withTimeout(5_000) { uploader.status.first { it.lastError != null } }
+        job.cancelAndJoin()
+        assertEquals(1, client.disconnects)
+        assertFalse(uploader.status.value.live)
+        assertEquals(3L, queue.pendingCount())
     }
 }

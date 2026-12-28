@@ -73,6 +73,7 @@ fun MainScreen(
     videos: List<SavedVideo>,
     recent: List<RecentRecording>,
     videoActions: VideoActions,
+    onMonitoringChange: (Boolean) -> Unit,
     trips: List<TripFile>,
     tripActions: TripActions,
 ) {
@@ -81,7 +82,8 @@ fun MainScreen(
         Modifier.fillMaxSize().background(AppColors.Background).safeDrawingPadding().padding(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val actions = Actions(state.lastEvent, canSimulateStall, onMarkEvent, onSimulateStall, video, onVideoToggle)
+        val monitoring = source != SourceStatus.Stopped
+        val actions = Actions(state.lastEvent, canSimulateStall, onMarkEvent, onSimulateStall, video, onVideoToggle, monitoring) { onMonitoringChange(!monitoring) }
         val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
         BackHandler(enabled = tab != Tab.DASHBOARD) { tab = Tab.DASHBOARD }
         TopBar(state, source, video = video) {
@@ -92,7 +94,7 @@ fun MainScreen(
             }
             MainMenu(tab, onScreen = { tab = it }, actions = actions, videoCount = videos.size)
         }
-        AlertBanner(state.alerts)
+        if (monitoring) AlertBanner(state.alerts) else StoppedBanner { onMonitoringChange(true) }
         state.recordingProblem?.let { RecordingProblemBanner(it) }
         // Viagens has screens inside it, so it draws its own header.
         if (tab != Tab.DASHBOARD && tab != Tab.TRIPS) ScreenHeader(text(R.string.msg_painel_298), tab.label) { tab = Tab.DASHBOARD }

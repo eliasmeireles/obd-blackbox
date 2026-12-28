@@ -80,4 +80,74 @@ class BridgeSourceTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
     @Test fun `trouble codes cannot be requested without a connection`() {
         assertFalse(BridgeSource({ throw IOException("x") }).requestDtcs())
     }
+
+    /** Virtual clock that only moves when told; [rests] counts the long waits. */
+    private class Waits(override var mayRest: Boolean = true, private val onRest: (Int) -> Boolean) : RetryWait {
+        var rests = 0
+        override suspend fun rest(ms: Long): Boolean {
+            assertEquals(BridgeSource.REST_MS, ms)
+            rests++
+            return onRest(rests)
+        }
+    }
+
+    private class Stop : RuntimeException()
+
+    @Test fun `a short drop keeps the fast pace and a long absence rests between attempts`() = runBlocking {
+        var now = 0L
+        var attempts = 0
+        val waits = Waits { rests -> if (rests == 3) throw Stop() else false }
+        val transport = BridgeTransport {
+            attempts++
+            now += 60_000
+            throw IOException("fora de alcance")
+        }
+        val source = BridgeSource(transport, clock = { now }, retryDelayMs = 1, ioDispatcher = Dispatchers.IO, retryWait = waits)
+        runCatching { withTimeout(5_000) { source.snapshots().toList() } }
+        // Four attempts within the first five minutes, then one per rest.
+        assertEquals(3, waits.rests)
+        assertEquals(7, attempts)
+    }
+
+    @Test fun `a sign of the car starts the fast pace over`() = runBlocking {
+        var now = 0L
+        val attemptsAtRest = mutableListOf<Int>()
+        var attempts = 0
+        val waits = Waits { rests -> attemptsAtRest += attempts; if (rests == 2) throw Stop() else true }
+        val transport = BridgeTransport { attempts++; now += 60_000; throw IOException("fora de alcance") }
+        val source = BridgeSource(transport, clock = { now }, retryDelayMs = 1, ioDispatcher = Dispatchers.IO, retryWait = waits)
+        runCatching { withTimeout(5_000) { source.snapshots().toList() } }
+        assertEquals(listOf(5, 10), attemptsAtRest)
+    }
+
+    @Test fun `with the app on screen it never rests`() = runBlocking {
+        var now = 0L
+        var attempts = 0
+        val waits = Waits(mayRest = false) { throw Stop() }
+        val link = ScriptedConnection(script)
+        val transport = BridgeTransport { now += 60_000; if (attempts++ < 12) throw IOException("fora de alcance") else link }
+        val source = BridgeSource(transport, clock = { now }, retryDelayMs = 1, ioDispatcher = Dispatchers.IO, retryWait = waits)
+        withTimeout(5_000) { source.snapshots().first() }
+        assertEquals(0, waits.rests)
+    }
+
+    @Test fun `an adapter left on in a parked car is released after a while`() = runBlocking {
+        var now = 0L
+        val waits = Waits { throw Stop() }
+        val link = object : BridgeConnection {
+            var lines = 0
+            var closed = false
+            override fun readLine(): String {
+                now += 60_000
+                return if (lines++ == 0) "HELLO tmb/1 fw=x mode=can" else if (lines % 2 == 0) "S $lines 1 0C=NA" else "STATUS bus=silent rx=0 tx=1 err=1"
+            }
+            override fun send(line: String) = Unit
+            override fun close() { closed = true }
+        }
+        val source = BridgeSource({ link }, clock = { now }, retryDelayMs = 1, ioDispatcher = Dispatchers.IO, retryWait = waits)
+        runCatching { withTimeout(5_000) { source.snapshots().toList() } }
+        assertEquals(1, waits.rests)
+        assertTrue(link.closed)
+        assertEquals("o carro está desligado", (source.status.value as SourceStatus.Disconnected).reason)
+    }
 }
