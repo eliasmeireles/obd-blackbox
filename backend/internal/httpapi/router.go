@@ -24,6 +24,7 @@ type Service interface {
 	Sessions(context.Context, int, string, string) ([]telemetry.Session, error)
 	Ingest(context.Context, string, []telemetry.SampleInput) (telemetry.BatchResult, error)
 	Samples(context.Context, string, telemetry.Query) ([]telemetry.Sample, error)
+	ExtraSignals(context.Context, string) ([]string, error)
 	Events(context.Context, string, int, string, string) ([]telemetry.Event, error)
 	StoreDTCs(context.Context, string, telemetry.DTCInput) (int, error)
 	DTCs(context.Context, string) ([]telemetry.DTC, error)
