@@ -28,8 +28,8 @@ recording what happened right before and after an event, not only on showing gau
   leave the phone; you decide what to share.
 - Diagnostics: stored, pending and permanent trouble codes with descriptions, freeze frame, readiness monitors and
   vehicle identification. Clearing codes asks for confirmation and saves a reading before and after.
-- A CSV file per session, a simulation mode to try everything without a car, English and Portuguese, light and
-  dark themes (both follow the phone by default).
+- A CSV file per trip (a pause of more than 5 minutes starts another one), a simulation mode to try everything without
+  a car, English and Portuguese, light and dark themes (both follow the phone by default).
 
 **Server (optional, self-hosted)**
 
