@@ -35,4 +35,13 @@ class DiagnosticHttpFallbackTest : io.github.eliasmeireles.obdblackbox.ResourceT
         val result = HttpMonitorApiClient("test").postDiagnostics(ServerConfig(server.url("/").toString(), "example-key"), "example-session", "{}")
         assertEquals(ApiResult.Failed(404, "HTTP 404"), result)
     }
+
+    @Test fun `HTTP errors carry the reason given by the server`() {
+        server.enqueue(MockResponse.Builder().code(400).body("{\"error\":\"sample index 0: invalid alert\"}").build())
+        server.enqueue(MockResponse.Builder().code(413).body("<html>too large</html>").build())
+        val client = HttpMonitorApiClient("test")
+        val config = ServerConfig(server.url("/").toString(), "example-key")
+        assertEquals(ApiResult.Failed(400, "HTTP 400: sample index 0: invalid alert"), client.postSamples(config, "s", listOf("{}")))
+        assertEquals(ApiResult.Failed(413, "HTTP 413"), client.postSamples(config, "s", listOf("{}")))
+    }
 }
