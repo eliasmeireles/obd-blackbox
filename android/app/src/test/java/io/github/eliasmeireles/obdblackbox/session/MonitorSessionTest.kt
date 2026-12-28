@@ -3,6 +3,7 @@ package io.github.eliasmeireles.obdblackbox.session
 import io.github.eliasmeireles.obdblackbox.data.SourceKind
 import io.github.eliasmeireles.obdblackbox.data.SourceStatus
 import io.github.eliasmeireles.obdblackbox.data.VehicleDataSource
+import io.github.eliasmeireles.obdblackbox.data.recording.FileRecorderFactory
 import io.github.eliasmeireles.obdblackbox.data.recording.RecorderFactory
 import io.github.eliasmeireles.obdblackbox.data.recording.SessionRecorder
 import io.github.eliasmeireles.obdblackbox.data.recording.TelemetryRow
@@ -125,8 +126,9 @@ class MonitorSessionTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
     private class MemoryRecorder : SessionRecorder {
         val rows = mutableListOf<TelemetryRow>()
         override val name = "memory.csv"
+        var closed = false
         override fun record(row: TelemetryRow) { rows += row }
-        override fun close() = Unit
+        override fun close() { closed = true }
     }
 
     private fun running(at: Long) = snapshot(Signal.RPM to 800.0, Signal.SPEED to 0.0, Signal.MAP to 32.0, at = at)
@@ -236,5 +238,125 @@ class MonitorSessionTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
         assertEquals(diagnosticSession.id, session.recordingSession().id)
         assertEquals(1, recorder.rows.size)
         session.stop()
+    }
+
+    /** One car over several days: the source never completes, only the readings pause. */
+    private class Trips(scope: TestScope, val source: FakeSource = FakeSource(SourceKind.OBD), store: FuelHistoryStore = FuelHistoryStore.NONE,
+        factory: RecorderFactory? = null) {
+        val scheduler = scope.testScheduler
+        val dispatcher = StandardTestDispatcher(scheduler)
+        var now = 0L
+        val sessions = mutableListOf<String>()
+        val recorders = mutableListOf<MemoryRecorder>()
+        val session = MonitorSession(source, factory ?: RecorderFactory { sessions += it.id; MemoryRecorder().also(recorders::add) },
+            TestScope(dispatcher), ioDispatcher = dispatcher, clock = { now }, fuelHistoryStore = store)
+
+        fun read(at: Long, vararg values: Pair<Signal, Double>) {
+            now = at
+            source.channel.trySend(snapshot(*values, at = at))
+            scheduler.advanceUntilIdle()
+        }
+
+        fun drive(from: Long, speed: Double = 60.0) = (0..10).forEach {
+            read(from + it * 1000L, Signal.RPM to 2000.0, Signal.MAP to 50.0, Signal.SPEED to speed, Signal.FUEL_LEVEL to 50.0)
+        }
+    }
+
+    @Test fun `a long pause starts another recording with its own totals`() = runTest {
+        val trips = Trips(this)
+        trips.session.start()
+        trips.drive(0, speed = 100.0)
+        trips.session.markEvent()
+        trips.read(11_000, Signal.RPM to 2000.0, Signal.SPEED to 100.0)
+        trips.drive(32 * MINUTE)
+
+        assertEquals(2, trips.sessions.distinct().size)
+        assertEquals(listOf(12, 11), trips.recorders.map { it.rows.size })
+        assertEquals(listOf(true, false), trips.recorders.map { it.closed })
+        val state = trips.session.state.value
+        assertEquals(60.0, state.trip.maxSpeedKmh, 0.0)
+        assertEquals(60.0 * 10 / 3600, state.trip.distanceKm, 1e-6)
+        assertEquals(10_000L, state.trip.elapsedMs)
+        assertEquals(0, state.eventCount)
+        trips.session.stop()
+    }
+
+    @Test fun `each trip has its own CSV file`() = runTest {
+        val directory = java.nio.file.Files.createTempDirectory("trips").toFile()
+        try {
+            val trips = Trips(this, factory = FileRecorderFactory(directory))
+            trips.session.start()
+            trips.drive(0)
+            trips.drive(32 * MINUTE)
+            trips.session.stop()
+            advanceUntilIdle()
+            val firstReadings = directory.listFiles()!!.map { it.readLines() }.onEach { assertEquals(12, it.size) }
+                .map { it[1].split(',')[1].toLong() }
+            assertEquals(listOf(0L, 32 * MINUTE), firstReadings.sorted())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun `a short drop stays in the same trip`() = runTest {
+        val trips = Trips(this)
+        trips.session.start()
+        trips.drive(0)
+        trips.drive(10_000 + 5 * MINUTE)
+        assertEquals(1, trips.sessions.size)
+        assertEquals(60.0 * 20 / 3600, trips.session.state.value.trip.distanceKm, 60.0 * 6 / 3600)
+        trips.session.stop()
+    }
+
+    @Test fun `the diagnostic read on connection belongs to the trip that starts`() = runTest {
+        val trips = Trips(this)
+        trips.session.start()
+        trips.drive(0)
+        trips.now = 60 * MINUTE
+        val diagnosticSession = trips.session.recordingSession()
+        assertEquals(0.0, trips.session.state.value.trip.distanceKm, 0.0)
+        trips.drive(60 * MINUTE + 2_000)
+        assertEquals(2, trips.sessions.size)
+        assertEquals(trips.sessions.last(), diagnosticSession.id)
+        assertEquals(11, trips.recorders.last().rows.size)
+        trips.session.stop()
+    }
+
+    @Test fun `the learned average and the range survive the change of trip`() = runTest {
+        val trips = Trips(this, store = object : FuelHistoryStore {
+            override fun load() = listOf(FuelUsage(20.0, 2.0))
+            override fun save(usage: List<FuelUsage>) = Unit
+        })
+        trips.session.start()
+        trips.drive(0)
+        val before = trips.session.state.value.fuelRange
+        trips.read(60 * MINUTE, Signal.RPM to 0.0)
+        assertEquals(2, trips.sessions.size)
+        assertEquals(before, trips.session.state.value.fuelRange)
+        trips.session.stop()
+    }
+
+    @Test fun `a trip that starts with the engine off is not a stall of the previous one`() = runTest {
+        val trips = Trips(this)
+        trips.session.start()
+        trips.drive(0)
+        trips.read(60 * MINUTE, Signal.RPM to 0.0, Signal.SPEED to 0.0)
+        assertEquals(listOf(null), trips.recorders.last().rows.takeLast(1).map { it.event })
+        trips.session.stop()
+    }
+
+    @Test fun `samples the ECU did not answer do not keep the trip open`() = runTest {
+        val trips = Trips(this)
+        trips.session.start()
+        trips.drive(0)
+        (1L..10L).forEach { trips.read(it * MINUTE) }
+        assertEquals(1, trips.sessions.size)
+        trips.drive(11 * MINUTE)
+        assertEquals(2, trips.sessions.size)
+        trips.session.stop()
+    }
+
+    private companion object {
+        const val MINUTE = 60_000L
     }
 }

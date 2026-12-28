@@ -15,7 +15,7 @@ data class TelemetryRow(
     val fuelRangeKmEst: Double? = null,
 )
 
-/** Identity of one monitoring session (one app start or one reconnection). */
+/** Identity of one recording: a trip, or its part since the app started. */
 data class SessionInfo(val id: String, val kind: SourceKind, val startedAtMs: Long, val vehicle: String = "")
 
 interface SessionRecorder : AutoCloseable {
