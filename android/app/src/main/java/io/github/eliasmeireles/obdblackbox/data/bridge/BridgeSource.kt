@@ -12,6 +12,7 @@ import io.github.eliasmeireles.obdblackbox.data.elm.ReceivedDiagnostic
 import io.github.eliasmeireles.obdblackbox.data.logs.AppLog
 import io.github.eliasmeireles.obdblackbox.data.logs.LogLevel
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -90,7 +91,8 @@ class BridgeSource(
         }
         (link as? BeforeClearPersistence)?.saveBeforeClear = { json -> saveDiagnostic(ReceivedDiagnostic.parse(json)) }
         connection = link
-        val closer = launch { closeWhenCancelled(link) }
+        // Undispatched: a collector cancelled before a normal launch got a thread would leave the link open.
+        val closer = launch(start = CoroutineStart.UNDISPATCHED) { closeWhenCancelled(link) }
         try {
             readUntilClosed(link, emit)
             text(R.string.msg_a_ponte_encerrou_a_conexao)

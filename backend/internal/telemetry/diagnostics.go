@@ -3,10 +3,14 @@ package telemetry
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 )
 
 // MaxDiagnosticsBody bounds a complete diagnostic snapshot, including unknown fields.
 const MaxDiagnosticsBody = 64 << 10
+
+// reasonPattern checks only the shape, so an app newer than the server can report reasons it does not know yet.
+var reasonPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 
 // Diagnostic preserves the complete device snapshot and its session timestamp.
 type Diagnostic struct {
@@ -15,7 +19,7 @@ type Diagnostic struct {
 	Data      json.RawMessage `json:"data"`
 }
 
-// ValidateDiagnostic accepts an object with a positive timestamp and a known reason.
+// ValidateDiagnostic accepts an object with a positive timestamp and a well-formed reason.
 func ValidateDiagnostic(data json.RawMessage) (int64, error) {
 	if len(data) > MaxDiagnosticsBody {
 		return 0, invalid("diagnostics exceeds 64 KiB")
@@ -29,15 +33,10 @@ func ValidateDiagnostic(data json.RawMessage) (int64, error) {
 	if json.Unmarshal(object["t"], &t) != nil || t <= 0 {
 		return 0, invalid("t must be positive")
 	}
-	if json.Unmarshal(object["reason"], &reason) != nil {
+	if json.Unmarshal(object["reason"], &reason) != nil || !reasonPattern.MatchString(reason) {
 		return 0, invalid("invalid reason")
 	}
-	switch reason {
-	case "connect", "manual", "before_clear", "after_clear":
-		return t, nil
-	default:
-		return 0, invalid("invalid reason")
-	}
+	return t, nil
 }
 
 // StoreDiagnostic validates and stores a retryable snapshot without normalizing its fields.

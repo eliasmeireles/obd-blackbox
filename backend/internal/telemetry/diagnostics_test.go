@@ -42,13 +42,13 @@ func (r *diagnosticRepository) Diagnostics(_ context.Context, limit int, source,
 
 // TestDiagnosticValidation checks object, size, timestamp and reason requirements.
 func TestDiagnosticValidation(t *testing.T) {
-	for _, data := range []string{`null`, `[]`, `1`, `"text"`, `{}`, `{"t":0,"reason":"connect"}`, `{"t":-1,"reason":"connect"}`, `{"t":1.5,"reason":"connect"}`, `{"t":"1","reason":"connect"}`, `{"t":1}`, `{"t":1,"reason":null}`, `{"t":1,"reason":"unknown"}`, `{"t":1,"reason":"manual"} {}`, strings.Repeat(" ", MaxDiagnosticsBody+1)} {
+	for _, data := range []string{`null`, `[]`, `1`, `"text"`, `{}`, `{"t":0,"reason":"connect"}`, `{"t":-1,"reason":"connect"}`, `{"t":1.5,"reason":"connect"}`, `{"t":"1","reason":"connect"}`, `{"t":1}`, `{"t":1,"reason":null}`, `{"t":1,"reason":""}`, `{"t":1,"reason":"New reason"}`, `{"t":1,"reason":"manual"} {}`, strings.Repeat(" ", MaxDiagnosticsBody+1)} {
 		t.Run("given invalid snapshot then it is rejected", func(t *testing.T) {
 			_, err := ValidateDiagnostic(json.RawMessage(data))
 			require.Error(t, err)
 		})
 	}
-	for _, reason := range []string{"connect", "manual", "before_clear", "after_clear"} {
+	for _, reason := range []string{"connect", "manual", "before_clear", "after_clear", "future_reason"} {
 		t.Run("given "+reason+" then nullable and unknown fields are accepted", func(t *testing.T) {
 			data := json.RawMessage(`{"t":123,"reason":"` + reason + `","vin":null,"values":{"future":12},"extra":{"new":true}}`)
 			timestamp, err := ValidateDiagnostic(data)
