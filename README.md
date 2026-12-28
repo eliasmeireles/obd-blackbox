@@ -27,8 +27,8 @@ recording what happened right before and after an event, not only on showing gau
   The 2 minutes before and after every event are saved to the gallery (`Movies/OBD Black Box`). Recordings never
   leave the phone; you decide what to share.
 - Diagnostics: stored, pending and permanent trouble codes with descriptions, freeze frame, readiness monitors and
-  vehicle identification. Every reading is kept in a file next to the trip's CSV. Clearing codes asks for
-  confirmation and saves a reading before and after; if the first one cannot be saved, nothing is cleared.
+  vehicle identification. Other ECUs that answer OBD-II, such as the gearbox, have their codes read and shown apart.
+  Every reading is kept in a file next to the trip's CSV. Clearing codes asks for confirmation and saves a reading before and after; if the first one cannot be saved, nothing is cleared.
 - A CSV file per trip (a pause of more than 5 minutes starts another one), a simulation mode to try everything without
   a car, English and Portuguese, light and dark themes (both follow the phone by default).
 
@@ -100,7 +100,8 @@ never mixed with real readings, in the app and on the server.
 ## Safety
 
 - Mount the phone and set things up before driving. Do not operate the app while driving.
-- Clearing trouble codes turns the warning lamp off but does not fix anything, resets the readiness monitors (an
+- Clearing trouble codes reaches every ECU that answers OBD-II, not only the engine. It turns the warning lamp
+  off but does not fix anything, resets the readiness monitors (an
   inspection may fail until they complete again) and erases the freeze frame. The app saves a reading first, but
   write the codes down and talk to a mechanic.
 - Only standard OBD-II requests are sent (modes 01–0A). The app does not write to the ECU or change its settings.
