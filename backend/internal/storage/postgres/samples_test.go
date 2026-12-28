@@ -32,7 +32,7 @@ func TestRepositorySamples(t *testing.T) {
 		hub := telemetry.NewHub()
 		s := telemetry.NewService(r, hub)
 		ctx := context.Background()
-		batch := []telemetry.SampleInput{{T: 1001, V: map[string]float64{"rpm": 800, "future": 1}}, {T: 1100, V: map[string]float64{"rpm": 900}, Event: &telemetry.EventInput{Label: "mark", Automatic: true}}, {T: 1300, V: map[string]float64{"rpm": 1000}}}
+		batch := []telemetry.SampleInput{{T: 1001, V: map[string]float64{"rpm": 800, "future": 1}}, {T: 1100, V: map[string]float64{"rpm": 900, "future": 2, "another": 3}, Event: &telemetry.EventInput{Label: "mark", Automatic: true}}, {T: 1300, V: map[string]float64{"rpm": 1000}}}
 		result, err := s.Ingest(ctx, testID, batch)
 		require.NoError(t, err)
 		require.Equal(t, 3, result.Accepted)
@@ -52,6 +52,9 @@ func TestRepositorySamples(t *testing.T) {
 		samples, err = r.Samples(ctx, testID, telemetry.Query{From: 1001, To: 1001, Limit: 10})
 		require.NoError(t, err)
 		require.Equal(t, 1.0, samples[0].V["future"])
+		extras, err := r.ExtraSignals(ctx, testID)
+		require.NoError(t, err)
+		require.Equal(t, []string{"another", "future"}, extras)
 		require.Equal(t, 800.0, samples[0].V["rpm"])
 		_, err = s.Ingest(ctx, "00000000-0000-0000-0000-000000000002", batch)
 		require.ErrorIs(t, err, telemetry.ErrNotFound)
