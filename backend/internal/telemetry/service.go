@@ -46,7 +46,9 @@ const liveBatchLimit = 10
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 var dtcPattern = regexp.MustCompile(`^[PBCU][0-9A-F]{4}$`)
-var alertIDs = map[string]bool{"LOW_VOLTAGE": true, "OVERHEAT": true, "IDLE_DROP": true, "NO_THROTTLE_RESPONSE": true, "LEAN_MIXTURE": true, "RICH_MIXTURE": true}
+
+// alertPattern checks only the shape, so an app newer than the server can report alerts it does not know yet.
+var alertPattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,63}$`)
 
 // NewService creates application operations backed by a repository and live publisher.
 func NewService(repo Repository, hub Publisher) *Service { return &Service{repo: repo, hub: hub} }
@@ -136,8 +138,8 @@ func validateSample(v SampleInput) error {
 		}
 	}
 	for _, a := range v.Alerts {
-		if !alertIDs[a] {
-			return invalid("unknown alert")
+		if !alertPattern.MatchString(a) {
+			return invalid("invalid alert")
 		}
 	}
 	if v.Event != nil && v.Event.Label == "" {

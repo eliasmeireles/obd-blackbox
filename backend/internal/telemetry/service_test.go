@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -101,6 +102,20 @@ func TestServiceIngest(t *testing.T) {
 			require.Nil(t, r.batch)
 		})
 	}
+	for _, alert := range []string{"", "unknown", "NEW ALERT", "A|B", "1ALERT", "NEW_ALERT\n", strings.Repeat("A", 65)} {
+		t.Run(fmt.Sprintf("given malformed alert %q then batch is rejected", alert), func(t *testing.T) {
+			_, err := NewService(&fakeRepository{}, NewHub()).Ingest(context.Background(), testID, []SampleInput{{T: 1, Alerts: []string{alert}}})
+			require.ErrorContains(t, err, "sample index 0: invalid alert")
+		})
+	}
+	t.Run("given a well-formed alert the server does not know then the batch is stored", func(t *testing.T) {
+		r := &fakeRepository{}
+		batch := []SampleInput{{T: 1}, {T: 2, Alerts: []string{"FUTURE_ALERT_2"}}}
+		_, err := NewService(r, NewHub()).Ingest(context.Background(), testID, batch)
+		require.NoError(t, err)
+		require.Len(t, r.batch, 2)
+		require.Equal(t, []string{"FUTURE_ALERT_2"}, r.batch[1].Alerts)
+	})
 	t.Run("given storage failure then nothing is published", func(t *testing.T) {
 		h := NewHub()
 		_, err := NewService(&fakeRepository{err: errors.New("offline")}, h).Ingest(context.Background(), testID, []SampleInput{{T: 1}})
