@@ -9,6 +9,7 @@ import android.content.Context
 import android.os.Build
 import android.os.SystemClock
 import io.github.eliasmeireles.obdblackbox.data.IdleSource
+import io.github.eliasmeireles.obdblackbox.data.fuel.PreferencesFuelAdjustmentStore
 import io.github.eliasmeireles.obdblackbox.data.fuel.PreferencesFuelHistoryStore
 import io.github.eliasmeireles.obdblackbox.data.SourceKind
 import io.github.eliasmeireles.obdblackbox.data.SourceStatus
@@ -165,7 +166,10 @@ class AppContainer(context: Context) {
         lateinit var session: MonitorSession
         val source = createSource(config) { reading -> session.recordDiagnostic(reading.json) }
         val profile = vehicle.load()
-        session = MonitorSession(source, recorders, scope, vehicle = profile, fuelHistoryStore = PreferencesFuelHistoryStore(appContext, profile.historyKey), onEvent = blackBox::protect, onAlerts = ::soundAlerts, log = log)
+        session = MonitorSession(source, recorders, scope, vehicle = profile,
+            fuelHistoryStore = PreferencesFuelHistoryStore(appContext, profile.historyKey),
+            fuelAdjustmentStore = PreferencesFuelAdjustmentStore(appContext, profile.adjustmentKey),
+            onEvent = blackBox::protect, onAlerts = ::soundAlerts, log = log)
         return Monitor(config, source, session)
     }
 

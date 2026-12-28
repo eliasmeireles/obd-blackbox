@@ -18,21 +18,34 @@ class FuelEconomyHistory(private val store: FuelHistoryStore = FuelHistoryStore.
     val averageKmPerLiter: Double?
         get() = if (learning) null else distanceKm / usage.sumOf { it.liters }
 
-    fun advance(at: Long, speedKmh: Double?, rateLph: Double?) {
+    /** The usage added since the previous reading; null when there is nothing to add. */
+    fun advance(at: Long, speedKmh: Double?, rateLph: Double?): FuelUsage? {
         val current = if (speedKmh != null && speedKmh.isFinite() && speedKmh >= 0 &&
             rateLph != null && rateLph.isFinite() && rateLph >= 0
         ) Reading(at, speedKmh, rateLph) else null
         val before = previous
         previous = current
-        if (before == null || current == null) return
+        if (before == null || current == null) return null
         val gap = at - before.at
-        if (gap !in 1..MAX_GAP_MS) return
+        if (gap !in 1..MAX_GAP_MS) return null
         val hours = gap / MS_PER_HOUR
-        add(FuelUsage((before.speed + current.speed) / 2 * hours, (before.rate + current.rate) / 2 * hours))
+        val added = FuelUsage((before.speed + current.speed) / 2 * hours, (before.rate + current.rate) / 2 * hours)
+        add(added)
         if (lastSaveMs == null || at - lastSaveMs!! >= SAVE_INTERVAL_MS) {
             flush()
             lastSaveMs = at
         }
+        return added
+    }
+
+    /** Corrects the remembered litres and keeps the kilometres. */
+    fun scaleLiters(ratio: Double) {
+        if (ratio == 1.0) return
+        val scaled = usage.map { it.copy(liters = it.liters * ratio) }
+        usage.clear()
+        usage.addAll(scaled)
+        previous = previous?.let { it.copy(rate = it.rate * ratio) }
+        dirty = true
     }
 
     fun flush() {

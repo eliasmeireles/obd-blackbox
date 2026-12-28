@@ -20,4 +20,7 @@ data class VehicleProfile(
 
     /** Keep learned economy separate when the vehicle or its fuel assumptions change. */
     val historyKey: String get() = "$name|$tankCapacityL|$displacementL|${fuel.name}"
+
+    /** The refill adjustment corrects this engine and fuel; a new name or tank size keeps it. */
+    val adjustmentKey: String get() = "$displacementL|${fuel.name}"
 }

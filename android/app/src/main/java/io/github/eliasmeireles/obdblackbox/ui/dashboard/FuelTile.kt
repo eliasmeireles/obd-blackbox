@@ -22,12 +22,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.eliasmeireles.obdblackbox.domain.format.formatPtOrDash
+import io.github.eliasmeireles.obdblackbox.domain.fuel.FuelBasis
 import io.github.eliasmeireles.obdblackbox.domain.fuel.FuelRange
 import io.github.eliasmeireles.obdblackbox.ui.theme.TabularNumbers
 import io.github.eliasmeireles.obdblackbox.ui.theme.AppColors
 
 @Composable
-fun FuelTile(fuel: FuelRange, modifier: Modifier = Modifier) {
+fun FuelTile(fuel: FuelRange, basis: FuelBasis, modifier: Modifier = Modifier) {
     val level = Levels.fuel(fuel.levelPercent)
     val color = if (level == Level.UNKNOWN) AppColors.Muted else level.color
     val status = when (level) {
@@ -57,7 +58,7 @@ fun FuelTile(fuel: FuelRange, modifier: Modifier = Modifier) {
             val average = if (fuel.learning) {
                 text(R.string.msg_calculando_a_media_do_seu_carro_rode_mais_value_km, (fuel.kmToLearn.formatPtOrDash(1)).toString())
             } else {
-                text(R.string.msg_media_do_seu_carro_value_km_l_nos_ultimos_value_km, (fuel.averageKmPerLiter.formatPtOrDash(1)).toString(), (fuel.learnedDistanceKm.formatPtOrDash(0)).toString())
+                text(R.string.msg_media_do_seu_carro_value_km_l_nos_ultimos_value_km, (fuel.averageKmPerLiter.formatPtOrDash(1)).toString(), (fuel.learnedDistanceKm.formatPtOrDash(0)).toString()) + " · " + basis.label
             }
             Text(text(R.string.msg_value_l_value, (fuel.litersLeft.formatPtOrDash(1)).toString(), (average).toString()), color = AppColors.Muted, fontSize = 11.sp, lineHeight = 13.sp)
         }
