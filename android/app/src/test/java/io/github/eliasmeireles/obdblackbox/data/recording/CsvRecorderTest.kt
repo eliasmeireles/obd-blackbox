@@ -7,13 +7,16 @@ import io.github.eliasmeireles.obdblackbox.domain.alerts.Severity
 import io.github.eliasmeireles.obdblackbox.domain.events.RecordedEvent
 import io.github.eliasmeireles.obdblackbox.domain.snapshot
 import java.io.File
-import java.io.StringWriter
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class CsvRecorderTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
+    @get:Rule val folder = TemporaryFolder()
+
     private val format = CsvFormat(ZoneOffset.ofHours(-3))
 
     @Test fun `range and rear o2 have aligned csv columns`() {
@@ -32,12 +35,12 @@ class CsvRecorderTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
     }
 
     @Test fun `writes values with dot decimals and empty missing cells`() {
-        val out = StringWriter()
+        val out = folder.newFile("t.csv")
         val alert = Alert(AlertId.IDLE_DROP, Severity.CRITICAL, "x")
         CsvRecorder("t.csv", out, DiagnosticFile(File("unused")), format).use {
             it.record(TelemetryRow(snapshot(Signal.RPM to 812.5, Signal.MODULE_VOLTAGE to 14.06, at = 0L), 1.234, listOf(alert), RecordedEvent("marca_1", 0L, automatic = false)))
         }
-        val lines = out.toString().trim().lines()
+        val lines = out.readText().trim().lines()
         assertEquals(2, lines.size)
         val cells = lines[1].split(",")
         val header = lines[0].split(",")
@@ -49,5 +52,16 @@ class CsvRecorderTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
         assertEquals("1.23", cell("fuel_rate_lph_est"))
         assertEquals("IDLE_DROP", cell("alerts"))
         assertEquals("marca_1", cell("event"))
+    }
+
+    @Test fun `codes are written by name and unknown codes as numbers`() {
+        val columns = format.header.split(",")
+        fun cell(name: String, vararg values: Pair<Signal, Double>) =
+            format.line(TelemetryRow(snapshot(*values), null, emptyList(), null)).split(",")[columns.indexOf(name)]
+        assertEquals("closed_loop", cell("fuel_system", Signal.FUEL_SYSTEM to 2.0))
+        assertEquals("ethanol", cell("fuel_type", Signal.FUEL_TYPE to 3.0))
+        assertEquals("99.0", cell("fuel_type", Signal.FUEL_TYPE to 99.0))
+        assertEquals("", cell("fuel_system"))
+        assertEquals("123456.70", cell("odometer_km", Signal.ODOMETER to 123456.7))
     }
 }

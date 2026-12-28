@@ -1,0 +1,20 @@
+package io.github.eliasmeireles.obdblackbox.domain
+
+/** Signals whose value is a code of SAE J1979, not a quantity, and the stable name of each code. */
+object SignalCodes {
+    /** Code 4 is one state for two causes: high load or fuel cut while slowing down. */
+    val FUEL_SYSTEM = mapOf(
+        0 to "engine_off", 1 to "open_loop_cold", 2 to "closed_loop", 4 to "open_loop_load", 8 to "open_loop_fault", 16 to "closed_loop_fault",
+    )
+    val FUEL_TYPE = mapOf(
+        1 to "gasoline", 2 to "methanol", 3 to "ethanol", 4 to "diesel", 5 to "lpg", 6 to "cng", 7 to "propane", 8 to "electric",
+        9 to "bifuel_gasoline", 11 to "bifuel_ethanol", 13 to "bifuel_cng", 17 to "hybrid_gasoline", 18 to "hybrid_ethanol", 19 to "hybrid_diesel",
+    )
+
+    /** The name of the code in [value]; null for quantities and for codes outside the tables. */
+    fun name(signal: Signal, value: Double): String? = when (signal) {
+        Signal.FUEL_SYSTEM -> FUEL_SYSTEM[value.toInt()]
+        Signal.FUEL_TYPE -> FUEL_TYPE[value.toInt()]
+        else -> null
+    }
+}

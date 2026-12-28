@@ -51,4 +51,15 @@ class ElmDiagnosticsTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
         assertEquals(listOf("P0133", "P0171"), snapshot.stored)
         assertTrue(fake.received.none { it == "04" })
     }
+
+    @Test fun `self-tests of this cycle and live signals survive the json round trip`() {
+        val fake = FakeElm(values = FakeElm.DEFAULT_VALUES + mapOf(0x1F to "0200", 0x33 to "5C", 0x41 to "00052120", 0x4A to "33"))
+        val elm = Elm327(fake).apply { initialize() }
+        val snapshot = ElmDiagnostics.read(elm, elm.connectEcu()!!, null, "connect") { 7L }
+        val parsed = ReceivedDiagnostic.parse(snapshot.toJson().toString()).snapshot
+        assertEquals(11, parsed.cycleMonitors.size)
+        assertFalse(parsed.cycleMonitors.single { it.name == "o2_sensor" }.complete)
+        assertEquals(emptyList<Monitor>(), parsed.monitors)
+        assertEquals(mapOf("run_time_s" to 512.0, "baro_kpa" to 92.0, "pedal_e_pct" to 20.0), parsed.values)
+    }
 }

@@ -26,6 +26,8 @@ class FakeElm(
     @Volatile var engineRunning: Boolean = false,
     private val freezeFrame: String? = null,
     private val vehicleInfo: Map<Int, String> = emptyMap(),
+    private val replyDelayMs: Long = 0,
+    private val onCommand: (String) -> Unit = {},
 ) : ElmLink {
     val received: MutableList<String> = CopyOnWriteArrayList()
     private val outgoing = LinkedBlockingQueue<ByteArray>()
@@ -44,6 +46,8 @@ class FakeElm(
         if (closed) throw IOException("fechado")
         val command = String(data, Charsets.US_ASCII).trim()
         received += command
+        onCommand(command)
+        if (replyDelayMs > 0) Thread.sleep(replyDelayMs)
         val reply = answer(command.uppercase())
         val text = (if (echo) "$command\r" else "") + reply + "\r\r>"
         text.toByteArray(Charsets.US_ASCII).toList().chunked(chunkBytes).forEach { outgoing.put(it.toByteArray()) }
@@ -107,7 +111,7 @@ class FakeElm(
 
     /** "Supported PIDs" reply: the PIDs in [values] plus the next range when it has any. */
     private fun bitmap(base: Int): String? {
-        val supported = values.keys + listOf(0x20, 0x40, 0x60).filter { range -> values.keys.any { it > range } }
+        val supported = values.keys + listOf(0x20, 0x40, 0x60, 0x80, 0xA0).filter { range -> values.keys.any { it > range } }
         val inRange = supported.filter { it in base + 1..base + 0x20 }
         if (base != 0 && inRange.isEmpty()) return null
         var bits = 0L

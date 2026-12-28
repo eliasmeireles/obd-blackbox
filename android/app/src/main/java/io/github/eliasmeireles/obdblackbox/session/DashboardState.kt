@@ -1,6 +1,7 @@
 package io.github.eliasmeireles.obdblackbox.session
 
 import io.github.eliasmeireles.obdblackbox.data.SourceKind
+import io.github.eliasmeireles.obdblackbox.data.recording.RecordingProblem
 import io.github.eliasmeireles.obdblackbox.domain.VehicleSnapshot
 import io.github.eliasmeireles.obdblackbox.domain.alerts.Alert
 import io.github.eliasmeireles.obdblackbox.domain.events.RecordedEvent
@@ -18,4 +19,5 @@ data class DashboardState(
     val eventCount: Int = 0,
     val lastEvent: RecordedEvent? = null,
     val recordingName: String? = null,
+    val recordingProblem: RecordingProblem? = null,
 )

@@ -4,8 +4,12 @@ import io.github.eliasmeireles.obdblackbox.i18n.text
 import io.github.eliasmeireles.obdblackbox.domain.vehicle.VehicleProfile
 import io.github.eliasmeireles.obdblackbox.data.SourceKind
 import io.github.eliasmeireles.obdblackbox.data.VehicleDataSource
+import io.github.eliasmeireles.obdblackbox.data.bridge.DiagnosticsReader
 import io.github.eliasmeireles.obdblackbox.data.currentKind
+import io.github.eliasmeireles.obdblackbox.data.logs.AppLog
+import io.github.eliasmeireles.obdblackbox.data.logs.LogLevel
 import io.github.eliasmeireles.obdblackbox.data.recording.RecorderFactory
+import io.github.eliasmeireles.obdblackbox.data.recording.RecordingProblem
 import io.github.eliasmeireles.obdblackbox.data.recording.SessionInfo
 import io.github.eliasmeireles.obdblackbox.data.recording.SessionRecorder
 import io.github.eliasmeireles.obdblackbox.data.recording.TelemetryRow
@@ -32,6 +36,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 
 /** Reads the source, derives alerts/consumption/events, records every sample and exposes the live state. */
 class MonitorSession(
@@ -47,6 +52,7 @@ class MonitorSession(
     fuelHistoryStore: FuelHistoryStore = FuelHistoryStore.NONE,
     private val onEvent: (RecordedEvent) -> Unit = {},
     private val onAlerts: (alerts: List<Alert>, kind: SourceKind) -> Unit = { _, _ -> },
+    private val log: AppLog = AppLog.NONE,
 ) {
     private val realFuelRange = FuelRangeEstimator(fuelHistoryStore, vehicle.tankCapacityL)
     private val simulatedFuelRange = FuelRangeEstimator(tankCapacityL = vehicle.tankCapacityL)
@@ -65,7 +71,8 @@ class MonitorSession(
     /** When the car last gave a reading with data or a diagnostic (app clock): a long silence ends the trip. */
     private var lastActivityAt = 0L
     private var stallDetector = StallDetector()
-    private var job: Job? = null
+    private val eventDiagnostics = EventDiagnostics(source as? DiagnosticsReader)
+    @Volatile private var job: Job? = null
     private var recorder: SessionRecorder? = null
     private var recorderKind: SourceKind? = null
     private var recording: SessionInfo? = null
@@ -79,8 +86,9 @@ class MonitorSession(
         lastActivityAt = now
         if (recorder == null || recorderKind != kind || newTrip) {
             // Forgotten first: if the next one cannot be opened (full phone), a later reading tries again.
-            recorder.also { recorder = null }?.close()
+            closeRecorder()
             stallDetector = StallDetector()
+            eventDiagnostics.clear()
             recording = SessionInfo(newId(), kind, now, vehicle.name.ifBlank { text(R.string.my_car) })
             recorder = recorders.create(recording!!).also { opened ->
                 _state.update { it.copy(recordingName = opened.name, sourceKind = kind, trip = TripStats(), eventCount = 0) }
@@ -94,15 +102,28 @@ class MonitorSession(
     @Synchronized
     fun recordDiagnostic(json: String) {
         recordingSession()
-        recorder!!.recordDiagnostic(json)
+        eventDiagnostics.store(json, recorder!!::recordDiagnostic)
     }
 
     @Synchronized
     private fun closeRecording() {
-        recorder?.close()
-        recorder = null
+        closeRecorder()
         recording = null
         recorderKind = null
+    }
+
+    private fun closeRecorder() {
+        runCatching { recorder.also { recorder = null }?.close() }.onFailure(::reportRecording)
+    }
+
+    /** Shows and logs a recording failure once, when it starts, changes or ends ([error] null). */
+    private fun reportRecording(error: Throwable?) {
+        val problem = error?.let(RecordingProblem::of)
+        if (problem == _state.value.recordingProblem) return
+        _state.update { it.copy(recordingProblem = problem) }
+        // No message: it carries the file name, with the vehicle's name.
+        if (error == null) log.log(LogLevel.INFO, "recording", "recording again")
+        else log.log(LogLevel.WARN, "recording", "recording failed: $problem (${error.javaClass.simpleName})")
     }
 
     /**
@@ -137,7 +158,12 @@ class MonitorSession(
         }
         val event = RecordedEvent("marca_${_state.value.eventCount + 1}", now, automatic = false)
         _state.update { it.copy(eventCount = it.eventCount + 1, lastEvent = event) }
+        announce(event)
+    }
+
+    private fun announce(event: RecordedEvent) {
         onEvent(event)
+        job?.let { eventDiagnostics.onEvent(event, scope + it + ioDispatcher) }
     }
 
     fun stop() {
@@ -150,15 +176,19 @@ class MonitorSession(
     @Synchronized
     private fun process(snapshot: VehicleSnapshot) {
         // A bridge may keep sending empty samples with the ignition off; they are recorded but do not prolong the trip.
-        if (recorderKind != source.currentKind() || snapshot.values.isNotEmpty()) recordingSession()
+        val openFailure = runCatching {
+            if (recorder == null || recorderKind != source.currentKind() || snapshot.values.isNotEmpty()) recordingSession()
+        }.exceptionOrNull()
         lastReadingAt = clock()
         val lph = fuel.litersPerHour(snapshot)
         val range = (if (source.currentKind() == SourceKind.OBD) realFuelRange else simulatedFuelRange).advance(snapshot, lph)
         val alerts = alertRules.evaluate(snapshot)
         onAlerts(alerts, source.currentKind())
         val event = nextEvent(snapshot)
-        recorder!!.record(TelemetryRow(snapshot, lph, alerts, event, range.litersLeft, range.rangeKm))
-        event?.let(onEvent)
+        val row = TelemetryRow(snapshot, lph, alerts, event, range.litersLeft, range.rangeKm)
+        // Losing the recording must not stop the dashboard, the events or the video.
+        reportRecording(openFailure ?: runCatching { recorder!!.record(row) }.exceptionOrNull())
+        event?.let(::announce)
         _state.update { current ->
             current.copy(
                 snapshot = snapshot,

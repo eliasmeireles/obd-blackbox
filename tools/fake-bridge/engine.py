@@ -59,7 +59,9 @@ class Engine:
         noise = self.random.uniform
         vals = {"04": load, "05": coolant, "06": trim_short, "07": 2.3, "0B": map_kpa,
                 "0C": rpm, "0D": speed, "0E": 10, "0F": 26, "11": throttle,
-                "14": o2, "2F": 55, "42": voltage, "49": throttle, "4C": throttle}
+                "14": o2, "2F": 55, "42": voltage, "49": throttle, "4C": throttle,
+                "03": 0 if rpm <= 0 else 4 if 62 <= phase else 2, "1F": t, "33": 92, "45": max(0, throttle - 8),
+                "47": throttle, "4A": throttle}
         for pid in ("04", "05", "0B", "0C", "0D", "11", "14", "42"):
             vals[pid] += noise(-0.4, 0.4)
         vals["0C"] = max(0.0, vals["0C"])
