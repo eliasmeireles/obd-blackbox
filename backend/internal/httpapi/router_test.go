@@ -34,6 +34,7 @@ type fakeService struct {
 	q            telemetry.Query
 	session      telemetry.Session
 	sample       telemetry.Sample
+	extras       []string
 	calls        int
 }
 
@@ -65,6 +66,11 @@ func (f *fakeService) Samples(_ context.Context, _ string, q telemetry.Query) ([
 	f.q = q
 	f.calls++
 	return []telemetry.Sample{f.sample}, f.err
+}
+
+// ExtraSignals returns controlled extra signal names.
+func (f *fakeService) ExtraSignals(context.Context, string) ([]string, error) {
+	return f.extras, f.err
 }
 
 // Events returns a controlled event list.

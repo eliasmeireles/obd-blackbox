@@ -11,6 +11,7 @@ data class AlertThresholds(
     val maxCoolantC: Double = 105.0,
     val minIdleRpm: Double = 600.0,
     val maxFuelTrimPct: Double = 20.0,
+    /** Points above the released position, which is not 0% on every car. */
     val pressedPedalPct: Double = 15.0,
     val stoppedSpeedKmh: Double = 3.0,
 )

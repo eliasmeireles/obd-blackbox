@@ -25,14 +25,29 @@ class AlertRulesTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
     }
 
     @Test fun `pedal pressed with low rpm means no throttle response`() {
+        rules.evaluate(idle())
         assertEquals(listOf(AlertId.NO_THROTTLE_RESPONSE), ids(Signal.RPM to 480.0, Signal.PEDAL to 35.0))
     }
 
     @Test fun `throttle is used when pedal pid is missing`() {
-        val alerts = rules.evaluate(
-            idle().copy(values = idle().values - Signal.PEDAL + (Signal.THROTTLE to 30.0) + (Signal.RPM to 450.0)),
-        )
-        assertEquals(listOf(AlertId.NO_THROTTLE_RESPONSE), alerts.map { it.id })
+        fun throttleOnly(throttle: Double) = rules.evaluate(
+            idle().copy(values = idle().values - Signal.PEDAL + (Signal.THROTTLE to throttle) + (Signal.RPM to 450.0)),
+        ).map { it.id }
+        rules.evaluate(idle())
+        assertEquals(listOf(AlertId.IDLE_DROP), throttleOnly(17.0))
+        assertEquals(listOf(AlertId.NO_THROTTLE_RESPONSE), throttleOnly(35.0))
+    }
+
+    @Test fun `pedal that rests above zero is released until it is really pressed`() {
+        assertTrue(ids(Signal.PEDAL to 19.2).isEmpty())
+        assertEquals(listOf(AlertId.IDLE_DROP), ids(Signal.RPM to 560.0, Signal.PEDAL to 19.6))
+        assertEquals(listOf(AlertId.NO_THROTTLE_RESPONSE), ids(Signal.RPM to 480.0, Signal.PEDAL to 45.0))
+        assertEquals(listOf(AlertId.IDLE_DROP), ids(Signal.RPM to 480.0, Signal.PEDAL to 19.2))
+    }
+
+    @Test fun `pedal position is not learned with the engine off`() {
+        ids(Signal.RPM to 0.0, Signal.PEDAL to 0.0)
+        assertEquals(listOf(AlertId.IDLE_DROP), ids(Signal.RPM to 560.0, Signal.PEDAL to 19.6))
     }
 
     @Test fun `fuel trim beyond limits flags mixture`() {

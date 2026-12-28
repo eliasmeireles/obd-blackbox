@@ -71,7 +71,7 @@ Invalid or missing required configuration aborts start-up with a clear message (
 
 ## Signals
 
-Sample values use the same keys as the app CSV columns:
+Sample values use the same keys as the app CSV columns. Typed signals:
 
 `speed_kmh, rpm, coolant_c, load_pct, timing_deg, pedal_pct, throttle_pct, cmd_throttle_pct, map_kpa, intake_c,
 stft_pct, ltft_pct, o2_b1s1_v, voltage_v, fuel_level_pct, fuel_rate_lph_est`
@@ -170,10 +170,13 @@ Migrations are embedded (`embed.FS`), applied at start-up in order, each in a tr
    `{"events":[{"session_id","t","label","automatic"}]}` newest first.
    Optional `source` filters by the event session source; omitted returns all. Invalid source → 400.
 8. `GET /api/v1/sessions/{id}/dtcs` — `{"dtcs":[{"t","kind","code"}]}`.
-9. `GET /api/v1/sessions/{id}/export.csv` — streamed CSV, header identical to the app:
+9. `GET /api/v1/sessions/{id}/export.csv` — streamed CSV with these fixed columns first:
    `timestamp,epoch_ms,speed_kmh,rpm,coolant_c,load_pct,timing_deg,pedal_pct,throttle_pct,cmd_throttle_pct,map_kpa,intake_c,stft_pct,ltft_pct,o2_b1s1_v,voltage_v,fuel_level_pct,fuel_rate_lph_est,alerts,event`
    (`timestamp` ISO-8601 with offset in `DISPLAY_TIMEZONE`, dot decimals, empty cell for null, alerts joined by
-   `|`). `Content-Disposition: attachment; filename="obd-ii-<session id>.csv"`.
+   `|`). Signals stored in `extra` (e.g. `o2_b1s2_v`, `fuel_liters_est`, `fuel_range_km_est`) follow `event`, one
+   column per name found in the session, in alphabetical order; a session without them has only the fixed columns.
+   The app's own CSV places its columns in a different order, so read both files by column name.
+   `Content-Disposition: attachment; filename="obd-ii-<session id>.csv"`.
 10. `GET /api/v1/live?source=obd|sim&device=phone` — `{"session_id":"…","device":"phone","source":"obd","sample":{...},"session":{...}}`
     for the most recently received sample of that source, 204 if none. `session` preserves the existing metadata.
     Omitted `source` returns the latest of any source; invalid source → 400.

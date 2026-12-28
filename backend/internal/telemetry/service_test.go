@@ -58,6 +58,11 @@ func (f *fakeRepository) Samples(context.Context, string, Query) ([]Sample, erro
 	return []Sample{}, f.err
 }
 
+// ExtraSignals returns a fictional extra signal.
+func (f *fakeRepository) ExtraSignals(context.Context, string) ([]string, error) {
+	return []string{"future"}, f.err
+}
+
 // Events returns an empty list.
 func (f *fakeRepository) Events(_ context.Context, _ string, _ int, source, device string) ([]Event, error) {
 	f.source = source
@@ -165,6 +170,9 @@ func TestServiceMetadata(t *testing.T) {
 		require.NoError(t, err)
 		_, err = s.Samples(ctx, testID, Query{})
 		require.NoError(t, err)
+		extras, err := s.ExtraSignals(ctx, testID)
+		require.NoError(t, err)
+		require.Equal(t, []string{"future"}, extras)
 		_, err = s.Events(ctx, "", 100, "", "")
 		require.NoError(t, err)
 		_, err = s.DTCs(ctx, testID)

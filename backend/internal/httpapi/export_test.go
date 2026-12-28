@@ -31,7 +31,7 @@ func TestExport(t *testing.T) {
 	t.Run("given configured timezone then timestamp includes offset", func(t *testing.T) {
 		zone, err := time.LoadLocation("America/Sao_Paulo")
 		require.NoError(t, err)
-		row := csvRow(telemetry.Sample{T: 1000}, zone)
+		row := csvRow(telemetry.Sample{T: 1000}, zone, nil)
 		require.Equal(t, "1969-12-31T21:00:01-03:00", row[0])
 		require.Empty(t, row[19])
 	})
@@ -50,7 +50,7 @@ type pagedService struct {
 func (f *pagedService) Samples(_ context.Context, _ string, q telemetry.Query) ([]telemetry.Sample, error) {
 	f.queries = append(f.queries, q)
 	if q.From > 0 {
-		return []telemetry.Sample{{T: 5001}}, nil
+		return []telemetry.Sample{{T: 5001, V: map[string]float64{"o2_b1s2_v": 0.7}}}, nil
 	}
 	out := make([]telemetry.Sample, 5000)
 	for i := range out {
@@ -62,7 +62,7 @@ func (f *pagedService) Samples(_ context.Context, _ string, q telemetry.Query) (
 // TestExportPagination checks bounded streaming covers every sample without overlap.
 func TestExportPagination(t *testing.T) {
 	t.Run("given more than one page then CSV advances beyond the last timestamp", func(t *testing.T) {
-		s := &pagedService{fakeService: &fakeService{}}
+		s := &pagedService{fakeService: &fakeService{extras: []string{"fuel_liters_est", "o2_b1s2_v"}}}
 		h := &Handler{service: s, timezone: time.UTC}
 		r := httptest.NewRequest("GET", "/", nil)
 		r.SetPathValue("id", testID)
@@ -74,5 +74,8 @@ func TestExportPagination(t *testing.T) {
 		require.Len(t, s.queries, 2)
 		require.Equal(t, int64(5001), s.queries[1].From)
 		require.Equal(t, "5001", rows[5001][1])
+		require.Equal(t, []string{"alerts", "event", "fuel_liters_est", "o2_b1s2_v"}, rows[0][18:])
+		require.Equal(t, []string{"", "", "", ""}, rows[1][18:])
+		require.Equal(t, []string{"", "", "", "0.7"}, rows[5001][18:])
 	})
 }

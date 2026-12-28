@@ -24,6 +24,7 @@ type Repository interface {
 	Sessions(context.Context, int, string, string) ([]Session, error)
 	InsertSamples(context.Context, string, []SampleInput, []Event) (BatchResult, error)
 	Samples(context.Context, string, Query) ([]Sample, error)
+	ExtraSignals(context.Context, string) ([]string, error)
 	Events(context.Context, string, int, string, string) ([]Event, error)
 	InsertDTCs(context.Context, string, DTCInput) (int, error)
 	DTCs(context.Context, string) ([]DTC, error)
@@ -178,6 +179,11 @@ func (s *Service) Sessions(ctx context.Context, limit int, source, device string
 // Samples lists a session's samples with optional downsampling.
 func (s *Service) Samples(ctx context.Context, id string, q Query) ([]Sample, error) {
 	return s.repo.Samples(ctx, id, q)
+}
+
+// ExtraSignals lists the names of a session's signals outside the typed columns.
+func (s *Service) ExtraSignals(ctx context.Context, id string) ([]string, error) {
+	return s.repo.ExtraSignals(ctx, id)
 }
 
 // Events lists events, optionally scoped to a session.
