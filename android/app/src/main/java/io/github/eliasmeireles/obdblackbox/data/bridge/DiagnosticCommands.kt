@@ -23,10 +23,10 @@ internal class DiagnosticCommands(
     private val lock = Mutex()
     @Volatile private var pending: Pair<String, CompletableDeferred<DiagnosticResult>>? = null
 
-    suspend fun execute(name: String, success: String): DiagnosticResult {
-        log.log(LogLevel.INFO, "diag", "request: $name")
+    suspend fun execute(name: String, success: String, argument: String? = null): DiagnosticResult {
+        log.log(LogLevel.INFO, "diag", "request: ${line(name, argument)}")
         val result = try {
-            withTimeoutOrNull(timeoutMs) { lock.withLock { exchange(name, success) } }
+            withTimeoutOrNull(timeoutMs) { lock.withLock { exchange(name, success, argument) } }
                 ?: DiagnosticResult(false, text(R.string.msg_tempo_esgotado))
         } catch (e: CancellationException) {
             log.log(LogLevel.WARN, "diag", "$name: cancelled")
@@ -36,12 +36,12 @@ internal class DiagnosticCommands(
         return result
     }
 
-    private suspend fun exchange(name: String, success: String): DiagnosticResult {
+    private suspend fun exchange(name: String, success: String, argument: String?): DiagnosticResult {
         val link = connection() ?: return DiagnosticResult(false, text(R.string.msg_o_app_nao_esta_conectado_ao_carro))
         val reply = CompletableDeferred<DiagnosticResult>()
         pending = name to reply
         try {
-            withContext(dispatcher) { link.send(name) }
+            withContext(dispatcher) { link.send(line(name, argument)) }
             return reply.await().let { if (it.ok) it.copy(message = success) else it }
         } catch (e: CancellationException) {
             // A late OK must never complete a later clear request on this same stream.
@@ -53,6 +53,9 @@ internal class DiagnosticCommands(
             pending = null
         }
     }
+
+    /** The reply only repeats the command, never its argument. */
+    private fun line(name: String, argument: String?) = listOfNotNull(name, argument).joinToString(" ")
 
     fun complete(name: String, result: DiagnosticResult) {
         pending?.takeIf { it.first == name }?.second?.complete(result)

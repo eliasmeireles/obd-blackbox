@@ -321,7 +321,11 @@ Multi-stage `Dockerfile`: `golang:1.27.3-alpine` builder (`CGO_ENABLED=0`, `-tri
 Migration `0003_diagnostics.sql` adds `diagnostics(session_id UUID NOT NULL REFERENCES sessions(id)
 ON DELETE CASCADE, t TIMESTAMPTZ NOT NULL, data JSONB NOT NULL, PRIMARY KEY(session_id,t))` and an index on
 `t DESC`. Each snapshot is a JSON object with a positive `t` (epoch ms) and a required `reason`:
-`connect`, `manual`, `before_clear` or `after_clear`; any other reason matching `[a-z][a-z0-9_]{0,63}` is kept.
+`connect`, `manual`, `before_clear`, `after_clear` or `event`; any other reason matching `[a-z][a-z0-9_]{0,63}` is kept.
+`event` is the reading the app takes by itself about 10 s after a stall or a manual mark. The optional `events`
+array, `[{"t":1793981461775,"label":"desligou_sozinho_1","automatic":true}]`, lists the events the snapshot was the first
+to follow; a snapshot of another reason carries it when it came first (for example `connect` after a lost link). A server that
+still refuses `event` answers 400: the app logs it and the reading stays only in the file on the phone.
 The whole snapshot must be at most 64 KiB.
 Every other field may be missing or null. Future fields are kept; the ECU does not need to support every
 PID. The JSON is stored as is in JSONB (unknown fields are not dropped).

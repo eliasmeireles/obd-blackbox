@@ -15,11 +15,13 @@ class OtherEcusTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
 
     private fun String.hex() = toByteArray(Charsets.US_ASCII).joinToString("") { "%02X".format(it) }
 
-    private fun car(services: Map<String, String> = this.services) = FakeElm(
+    private fun car(services: Map<String, String> = this.services, replyDelayMs: Long = 0, onCommand: (String) -> Unit = {}) = FakeElm(
         protocol = "A7",
         values = FakeElm.DEFAULT_VALUES + (0x01 to "81076500"),
         gearbox = mapOf(0x00 to "80100000", 0x01 to "03000000", 0x0C to "1F40"),
         gearboxServices = services,
+        replyDelayMs = replyDelayMs,
+        onCommand = onCommand,
     )
 
     private fun next(bridge: ElmBridge, seconds: Long = 10, predicate: (BridgeMessage) -> Boolean): BridgeMessage {
@@ -67,6 +69,25 @@ class OtherEcusTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
         } finally { bridge.close() }
     }
 
+    @Test fun `a slow reading of two ECUs keeps recording the engine`() {
+        val bridge = ElmBridge(car(replyDelayMs = 100)).start()
+        try {
+            bridge.send("PIDS 0C,0D,11,0B")
+            bridge.send("START")
+            reading(bridge)
+            next(bridge) { it is BridgeMessage.Sample }
+            bridge.send("DIAG")
+            val started = System.nanoTime()
+            val samples = mutableListOf<BridgeMessage.Sample>()
+            next(bridge) { message -> (message as? BridgeMessage.Sample)?.let { samples += it }; message == BridgeMessage.Ok("DIAG") }
+            samples += next(bridge) { it is BridgeMessage.Sample } as BridgeMessage.Sample
+            val gap = samples.zipWithNext { a, b -> b.uptimeMs - a.uptimeMs }.max()
+            println("two ECUs read in ${(System.nanoTime() - started) / 1_000_000} ms, longest gap between samples $gap ms")
+            assertTrue("gap of $gap ms", gap <= 1_000)
+            assertTrue(samples.all { it.data.getValue(0x0C)!!.toList() == listOf(0x0C, 0x80) })
+        } finally { bridge.close() }
+    }
+
     @Test fun `with one ECU the requests and the reading do not change`() {
         val fake = FakeElm(protocol = "A7")
         val bridge = ElmBridge(fake).start()
@@ -75,7 +96,7 @@ class OtherEcusTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
             assertTrue(received.snapshot.otherEcus.isEmpty())
             assertFalse(received.json.contains("other_ecus"))
             assertEquals(listOf("ATCRA18DAF110"), fake.received.filter { it.startsWith("ATCRA") })
-            assertEquals("0A", fake.received.last { !it.startsWith("AT") })
+            assertEquals(listOf("03", "07", "0A", "0100"), fake.received.filterNot { it.startsWith("AT") }.takeLast(4))
         } finally { bridge.close() }
     }
 
@@ -126,9 +147,11 @@ class OtherEcusTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
     }
 
     @Test fun `when the adapter does not go back the engine is searched again before any sample`() {
-        val fake = car()
-        // The first ATCRA of the engine is the connection's; the next three are the attempts to go back.
-        fake.failing = { command -> command == "ATCRA18DAF110" && fake.received.count { it == command } in 2..4 }
+        lateinit var fake: FakeElm
+        // Refuses to go back to the engine until the connection to the ECU starts over (ATAR).
+        fake = car(onCommand = { command ->
+            fake.craSupported = command != "ATCRA18DAF110" || "ATAR" in fake.received || fake.received.count { it == command } == 1
+        })
         val bridge = ElmBridge(fake).start()
         try {
             bridge.send("PIDS 0C")
@@ -137,6 +160,7 @@ class OtherEcusTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
             assertEngineRpm(bridge)
             assertEquals(2, fake.received.count { it == "ATH1" })
             assertEquals(1, fake.received.count { it == "ATCRA18DAF118" })
+            assertTrue(fake.received.dropWhile { it != "ATCRA18DAF118" }.takeWhile { it != "ATAR" }.none { it.startsWith("010C") })
         } finally { bridge.close() }
     }
 }

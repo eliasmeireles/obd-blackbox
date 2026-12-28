@@ -107,7 +107,9 @@ class ElmBridgeTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
         val source = BridgeSource({ ElmBridge(fake, ecuRetryMs = 10).start() }, periodMs = 100, retryDelayMs = 10, ioDispatcher = Dispatchers.IO)
         val snapshots = withTimeout(30_000) { source.snapshots().take(25).toList() }
         val fast = ElmBridge.FAST_PIDS.joinToString("") { "%02X".format(it) }.chunked(2).toSet()
-        val requests = fake.received.drop(fake.received.indexOfFirst { it.length >= 14 && it.drop(2).chunked(2).toSet() == fast })
+        // The reading made on connecting, which ends with mode 0A, lets extra fast requests in.
+        val streamed = fake.received.drop(fake.received.lastIndexOf("0A"))
+        val requests = streamed.drop(streamed.indexOfFirst { it.length >= 14 && it.drop(2).chunked(2).toSet() == fast })
             .filter { it.startsWith("01") }.map { it.drop(2).chunked(2).filter { pid -> pid.length == 2 }.toSet() }
         requests.chunked(2).filter { it.size == 2 }.forEach { (first, second) ->
             assertEquals(fast, first)

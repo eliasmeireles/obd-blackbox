@@ -23,13 +23,15 @@ class FakeElm(
     private val chunkBytes: Int = 20,
     private val protocol: String = "A6",
     private val gearbox: Map<Int, String> = emptyMap(),
-    private val craSupported: Boolean = true,
+    @Volatile var craSupported: Boolean = true,
     @Volatile var engineRunning: Boolean = false,
     private val freezeFrame: String? = null,
     private val vehicleInfo: Map<Int, String> = emptyMap(),
     private val gearboxServices: Map<String, String> = emptyMap(),
     @Volatile var gearboxSilent: Boolean = false,
     @Volatile var failing: (String) -> Boolean = { false },
+    private val replyDelayMs: Long = 0,
+    private val onCommand: (String) -> Unit = {},
 ) : ElmLink {
     val received: MutableList<String> = CopyOnWriteArrayList()
     private val outgoing = LinkedBlockingQueue<ByteArray>()
@@ -48,7 +50,9 @@ class FakeElm(
         if (closed) throw IOException("fechado")
         val command = String(data, Charsets.US_ASCII).trim()
         received += command
+        onCommand(command)
         if (failing(command)) return
+        if (replyDelayMs > 0) Thread.sleep(replyDelayMs)
         val reply = answer(command.uppercase())
         val text = (if (echo) "$command\r" else "") + reply + "\r\r>"
         text.toByteArray(Charsets.US_ASCII).toList().chunked(chunkBytes).forEach { outgoing.put(it.toByteArray()) }

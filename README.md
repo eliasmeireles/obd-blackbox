@@ -28,7 +28,10 @@ recording what happened right before and after an event, not only on showing gau
   leave the phone; you decide what to share.
 - Diagnostics: stored, pending and permanent trouble codes with descriptions, freeze frame, readiness monitors and
   vehicle identification. Other ECUs that answer OBD-II, such as the gearbox, have their codes read and shown apart.
-  Every reading is kept in a file next to the trip's CSV. Clearing codes asks for confirmation and saves a reading before and after; if the first one cannot be saved, nothing is cleared.
+  Every reading is kept in a file next to the trip's CSV. Clearing codes asks for
+  confirmation and saves a reading before and after; if the first one cannot be saved, nothing is cleared.
+  About 10 seconds after the engine stalls or you mark an event, the app takes a reading by itself and links it to the
+  event, without interrupting the recording.
 - A CSV file per trip (a pause of more than 5 minutes starts another one), a simulation mode to try everything without
   a car, English and Portuguese, light and dark themes (both follow the phone by default).
 

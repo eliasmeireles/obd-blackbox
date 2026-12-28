@@ -32,6 +32,12 @@ class Elm327(
     var otherEcus: List<String> = emptyList()
         private set
 
+    /**
+     * Runs before each OBD request to the engine, so a long sequence of them can let other readings in. True right
+     * before another ECU is read: it is the last chance until the engine is back.
+     */
+    var beforeRequest: ((Boolean) -> Unit)? = null
+
     /** OBD protocol number the adapter found (`ATDPN`, e.g. "7" = ISO 15765-4 CAN 29-bit 500 kbit/s). */
     var protocol: String? = null
         private set
@@ -103,6 +109,9 @@ class Elm327(
      */
     fun <T> fromEcu(ecu: String, read: () -> T): T {
         val engine = checkNotNull(engineId)
+        beforeRequest?.invoke(true)
+        val hook = beforeRequest
+        beforeRequest = null
         try {
             if (!showOnly(ecu)) throw IOException("ATCRA$ecu")
             return read()
@@ -112,6 +121,7 @@ class Elm327(
                 trace.log("! the adapter did not go back to ECU $engine")
                 throw EngineFilterLost()
             }
+            beforeRequest = hook
         }
     }
 
@@ -181,6 +191,7 @@ class Elm327(
     }
 
     fun obd(request: String, timeoutMs: Long = OBD_TIMEOUT_MS): ObdReply {
+        beforeRequest?.invoke(false)
         val reply = ElmResponse.obd(send(request, timeoutMs))
         if (reply.ok || reply.error?.startsWith(text(R.string.msg_recusado_pela_central).trimEnd()) == true) link.onEcuAnswer()
         return reply
