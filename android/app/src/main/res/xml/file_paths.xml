@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Black-box segments shared from the Vídeos screen (app-private, exposed one file at a time through FileProvider). -->
+<!-- Black-box segments and trip files shared from the app (app-private, exposed one file at a time through FileProvider). -->
 <paths>
     <external-files-path name="blackbox" path="Movies/blackbox/" />
     <files-path name="blackbox_internal" path="blackbox/" />
+    <external-files-path name="trips" path="logs/" />
+    <files-path name="trips_internal" path="logs/" />
+    <cache-path name="trips_shared" path="trips/" />
 </paths>
