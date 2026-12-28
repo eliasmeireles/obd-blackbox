@@ -76,7 +76,8 @@ class MonitorSession(
         val newTrip = now - lastActivityAt > TRIP_GAP_MS
         lastActivityAt = now
         if (recorder == null || recorderKind != kind || newTrip) {
-            recorder?.close()
+            // Forgotten first: if the next one cannot be opened (full phone), a later reading tries again.
+            recorder.also { recorder = null }?.close()
             stallDetector = StallDetector()
             recording = SessionInfo(newId(), kind, now, vehicle.name.ifBlank { text(R.string.my_car) })
             recorder = recorders.create(recording!!).also { opened ->

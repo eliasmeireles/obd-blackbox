@@ -22,6 +22,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -101,6 +102,25 @@ class DiagnosticStorageTest : ResourceTest() {
             source.diagnostics.first { it != null }
             assertEquals("códigos apagados, mas não foi possível guardar a leitura feita depois", source.clearDtcs().message)
         }
+    }
+
+    @Test fun `a trip that could not open its files is retried on the next reading`() {
+        var now = 0L
+        var full = false
+        val files = FileRecorderFactory(folder.root)
+        val session = MonitorSession(
+            BridgeSource({ throw IOException("unused") }),
+            { if (full) throw IOException("full") else files.create(it) },
+            CoroutineScope(Job()),
+            clock = { now },
+        )
+        session.recordDiagnostic("1")
+        now += 3_600_000
+        full = true
+        assertThrows(IOException::class.java) { session.recordDiagnostic("2") }
+        full = false
+        session.recordDiagnostic("3")
+        assertEquals(setOf("1\n", "3\n"), diagnosticFiles().map { it.readText() }.toSet())
     }
 
     /** Answers DIAG and DTC CLEAR by itself, as an external bridge over TCP does. */
