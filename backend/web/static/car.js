@@ -44,11 +44,14 @@ function ecuCard(ecu) {
 function testResultsCard(data) {
   if (!Array.isArray(data.test_results)) return [];
   const rows = data.test_results.filter(Array.isArray).map(testResultRow), title = t('test_result_title');
-  const card = table(title, ['test', 'measured', 'accepted', 'margin', 'result'].map(column => t(`test_result_col_${column}`)), rows.map(row => row.cells));
+  const headers = ['test', 'measured', 'accepted', 'margin', 'result'].map(column => t(`test_result_col_${column}`)), card = table(title, headers, rows.map(row => row.cells));
   card.classList.add('test-results');
   if (rows.length) card.append(node('p', t('test_result_note'), 'muted small'));
   else card.replaceChildren(node('h3', title), node('p', t('test_result_none'), 'muted'));
-  card.querySelectorAll('tbody tr').forEach((row, index) => row.lastChild.classList.add(`test-${rows[index].state}`));
+  card.querySelectorAll('tbody tr').forEach((row, index) => {
+    row.lastChild.classList.add(`test-${rows[index].state}`);
+    [...row.children].forEach((cell, column) => { cell.dataset.label = headers[column]; });
+  });
   if (data.test_results_omitted > 0) card.append(node('p', t('test_result_omitted', { n: valueText(data.test_results_omitted) }), 'muted small'));
   return [card];
 }
