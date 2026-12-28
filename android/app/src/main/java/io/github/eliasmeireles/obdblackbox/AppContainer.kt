@@ -85,8 +85,8 @@ class AppContainer(context: Context) {
         primary = WebSocketMonitorApiClient(appVersion(context), commandHandler = { name -> executeDiagnosticCommand(name) }),
         fallback = HttpMonitorApiClient(appVersion(context)),
     )
-    val uploader = Uploader(queue, apiClient, serverConfig, signal = uploadSignal, enabled = uploadPolicy.enabled)
     val log = RemoteLog(queue, uploadSignal, enabled = uploadPolicy.enabled)
+    val uploader = Uploader(queue, apiClient, serverConfig, signal = uploadSignal, enabled = uploadPolicy.enabled, log = log)
     val blackBox = BlackBoxController()
     val savedVideos = SavedVideos(appContext)
     val recentRecordings = RecentRecordings(appContext)
