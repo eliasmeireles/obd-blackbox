@@ -15,8 +15,8 @@ data class ReceivedDiagnostic(val json: String, val snapshot: DiagnosticSnapshot
                 t = obj.getLong("t"), reason = obj.getString("reason"),
                 adapter = obj.text("adapter"), protocol = obj.text("protocol"), ecuId = obj.text("ecu_id"),
                 vin = obj.text("vin"), calibrationId = obj.text("calibration_id"), ecuName = obj.text("ecu_name"),
-                milOn = if (obj.has("mil_on") && !obj.isNull("mil_on")) obj.getBoolean("mil_on") else null,
-                dtcCount = if (obj.has("dtc_count") && !obj.isNull("dtc_count")) obj.getInt("dtc_count") else null,
+                milOn = obj.milOn(),
+                dtcCount = obj.dtcCount(),
                 monitors = obj.optJSONArray("monitors").monitors(),
                 fuelSystem = obj.text("fuel_system"),
                 supportedPids = obj.optJSONArray("supported_pids").strings().mapNotNull { it.toIntOrNull(16) },
@@ -25,11 +25,24 @@ data class ReceivedDiagnostic(val json: String, val snapshot: DiagnosticSnapshot
                 permanent = dtcs?.optJSONArray("permanent")?.strings(),
                 freezeFrame = frame?.let { FreezeFrame(it.text("dtc"), it.optJSONObject("values").numbers()) },
                 cycleMonitors = obj.optJSONArray("cycle_monitors").monitors(),
+                otherEcus = obj.optJSONArray("other_ecus").otherEcus(),
             ))
         }
     }
 }
 
+private fun JSONObject.milOn(): Boolean? = if (isNull("mil_on")) null else getBoolean("mil_on")
+private fun JSONObject.dtcCount(): Int? = if (isNull("dtc_count")) null else getInt("dtc_count")
+private fun JSONArray?.otherEcus(): List<OtherEcu> = List(this?.length() ?: 0) { i ->
+    val obj = this!!.getJSONObject(i)
+    val dtcs = obj.optJSONObject("dtcs")
+    OtherEcu(
+        ecuId = obj.getString("ecu_id"), answered = dtcs != null, milOn = obj.milOn(), dtcCount = obj.dtcCount(),
+        calibrationId = obj.text("calibration_id"), ecuName = obj.text("ecu_name"),
+        stored = dtcs?.optJSONArray("stored")?.strings(), pending = dtcs?.optJSONArray("pending")?.strings(),
+        permanent = dtcs?.optJSONArray("permanent")?.strings(),
+    )
+}
 private fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
 private fun JSONArray?.strings(): List<String> = List(this?.length() ?: 0) { this!!.getString(it) }
 private fun JSONArray?.monitors(): List<Monitor> = List(this?.length() ?: 0) { i ->

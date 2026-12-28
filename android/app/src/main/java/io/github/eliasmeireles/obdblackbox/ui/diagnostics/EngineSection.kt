@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import io.github.eliasmeireles.obdblackbox.data.elm.DiagnosticSnapshot
+import io.github.eliasmeireles.obdblackbox.data.elm.OtherEcu
 import io.github.eliasmeireles.obdblackbox.domain.format.formatPtOrDash
 import io.github.eliasmeireles.obdblackbox.domain.obd.DtcDescriptions
 import io.github.eliasmeireles.obdblackbox.ui.theme.AppColors
@@ -61,6 +62,7 @@ internal fun LazyListScope.diagnosticRows(snapshot: DiagnosticSnapshot) {
     codeRows(text(R.string.msg_gravados), snapshot.stored)
     codeRows(text(R.string.msg_pendentes), snapshot.pending)
     codeRows(text(R.string.msg_permanentes), snapshot.permanent)
+    snapshot.otherEcus.forEach { otherEcuRows(it) }
     item { SectionTitle(text(R.string.msg_foto_do_momento_da_falha)) }
     val frame = snapshot.freezeFrame
     item { ValueRow(text(R.string.msg_codigo_que_gravou_a_foto), frame?.dtc ?: text(R.string.msg_sem_foto_disponivel), "") }
@@ -82,6 +84,20 @@ internal fun LazyListScope.diagnosticRows(snapshot: DiagnosticSnapshot) {
     item { DiagnosticTextRow(text(R.string.msg_pids_suportados), snapshot.supportedPids.joinToString(", ") { "%02X".format(it) }) }
     item { SectionTitle(text(R.string.msg_outros_valores_da_central)) }
     valueRows(snapshot.values.filterKeys { it != "distance_mil_km" })
+}
+
+private fun LazyListScope.otherEcuRows(ecu: OtherEcu) {
+    item { SectionTitle(text(R.string.msg_outra_central_value, ecu.ecuId)) }
+    if (!ecu.answered) {
+        item { ValueRow(text(R.string.msg_diagnostico), text(R.string.msg_nao_respondeu), "") }
+        return
+    }
+    item { ValueRow(text(R.string.msg_pede_a_luz_da_injecao), text(when (ecu.milOn) { true -> R.string.msg_sim; false -> R.string.msg_nao; null -> R.string.msg_nao_informado }), "") }
+    codeRows(text(R.string.msg_gravados), ecu.stored)
+    codeRows(text(R.string.msg_pendentes), ecu.pending)
+    codeRows(text(R.string.msg_permanentes), ecu.permanent)
+    ecu.ecuName?.let { item { DiagnosticTextRow(text(R.string.msg_nome_da_central), it) } }
+    ecu.calibrationId?.let { item { DiagnosticTextRow(text(R.string.msg_calibracao), it) } }
 }
 
 private fun LazyListScope.codeRows(label: String, codes: List<String>?) {

@@ -340,6 +340,15 @@ the self-test is supported and finished. `fuel_system`: `open_loop_cold`, `close
 `open_loop_fault`, `closed_loop_fault` or `engine_off`. `cycle_monitors` has the same format for the current driving cycle
 (PID 41); there `available` means that the self-test is enabled in this cycle.
 
+Every field above is about the engine ECU. `other_ecus` is present only when other ECUs answer OBD-II, one object each:
+
+```json
+{"other_ecus":[{"ecu_id":"18DAF118","mil_on":false,"dtc_count":1,"calibration_id":"EXAMPLE-01","ecu_name":null,"dtcs":{"stored":["P0741"],"pending":[]}},{"ecu_id":"18DAF128"}]}
+```
+
+An ECU without `dtcs` did not answer in this reading. A missing list inside `dtcs` was not reported by the ECU, which is
+not the same as an empty one. The dashboard shows each ECU by its CAN ID and does not guess what it controls.
+
 `values` and `freeze_frame.values` use the sample signal names, plus `run_time_s`,
 `distance_mil_km`, `distance_since_clear_km`, `warmups_since_clear`, `baro_kpa`, `o2_b1s2_v`,
 `relative_throttle_pct`, `throttle_b_pct`, `pedal_e_pct` and `obd_standard`. The dashboard shows
