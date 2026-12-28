@@ -53,6 +53,11 @@ class TripFilesTest : ResourceTest() {
         assertTrue(files.summary(trip)!!.hasReadings)
     }
 
+    @Test fun `codes of the other ECUs count too`() {
+        val trip = record("""{"t":1,"reason":"connect","dtcs":{"stored":["P0335"]},"other_ecus":[{"ecu_id":"7E9","dtcs":{"stored":["P0700","P0335"]}},{"ecu_id":"7EA"}]}""")
+        assertEquals(listOf("P0335", "P0700"), files.diagnostics(trip).single().snapshot.allCodes)
+    }
+
     @Test fun `shared diagnostics carry no VIN anywhere unless asked`() {
         val trip = record(READING, NESTED)
         trip.diagnostics.appendText("{\"vin\":\"$VIN\"")

@@ -67,6 +67,10 @@ data class DiagnosticSnapshot(
     val cycleMonitors: List<Monitor> = emptyList(),
     val otherEcus: List<OtherEcu> = emptyList(),
 ) {
+    /** Every code of this reading, from the engine and the other ECUs, each one once. */
+    val allCodes: List<String>
+        get() = (listOf(stored, pending, permanent) + otherEcus.flatMap { listOf(it.stored, it.pending, it.permanent) }).flatMap { it.orEmpty() }.distinct()
+
     fun toJson(): JSONObject = JSONObject()
         .put("t", t)
         .put("reason", reason)

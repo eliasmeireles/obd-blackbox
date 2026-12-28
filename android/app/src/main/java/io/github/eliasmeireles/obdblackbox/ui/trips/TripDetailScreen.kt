@@ -157,12 +157,11 @@ private fun LazyListScope.diagnostics(readings: List<DiagnosticSnapshot>, expand
 
 @Composable
 private fun DiagnosticCard(reading: DiagnosticSnapshot, expanded: Boolean, onToggle: () -> Unit) {
-    val codes = (reading.stored.orEmpty() + reading.pending.orEmpty() + reading.permanent.orEmpty()).distinct()
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(AppColors.Surface).clickable(onClick = onToggle).padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Text("${clockTime(reading.t)} · ${reasonName(reading.reason)}", color = AppColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        val found = if (codes.isEmpty()) text(R.string.trip_no_codes) else text(R.string.trip_codes, codes.joinToString(", "))
+        val found = if (reading.allCodes.isEmpty()) text(R.string.trip_no_codes) else text(R.string.trip_codes, reading.allCodes.joinToString(", "))
         Text(if (reading.milOn == true) "$found · ${text(R.string.trip_lamp_on)}" else found, color = AppColors.Muted, fontSize = 13.sp)
         Text(text(if (expanded) R.string.trip_hide else R.string.trip_show_all), color = AppColors.Accent, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
     }
