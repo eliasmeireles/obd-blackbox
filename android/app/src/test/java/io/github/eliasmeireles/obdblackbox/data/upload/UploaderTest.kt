@@ -1,7 +1,10 @@
 package io.github.eliasmeireles.obdblackbox.data.upload
 
 import io.github.eliasmeireles.obdblackbox.data.SourceKind
+import io.github.eliasmeireles.obdblackbox.data.recording.CompositeRecorder
+import io.github.eliasmeireles.obdblackbox.data.recording.FileRecorderFactory
 import io.github.eliasmeireles.obdblackbox.data.recording.SessionInfo
+import kotlin.io.path.createTempDirectory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -113,11 +116,65 @@ class UploaderTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
         assertEquals(0L, queue.pendingCount())
     }
 
-    @Test fun `rejected batch is dropped so it does not block the queue`() {
-        val queue = queueWith(3)
-        val uploader = Uploader(queue, FakeClient(samplesResult = ApiResult.Failed(400, "HTTP 400")), configured)
+    /** Refuses the whole batch when it holds a bad item, like the server does. */
+    private class StrictClient(private val bad: Set<String>, private val code: Int = 400) : MonitorApiClient {
+        val stored = mutableListOf<String>()
+        var requests = 0
+        var offline = false
+        private fun accept(items: List<String>): ApiResult {
+            requests++
+            if (offline) return ApiResult.Failed(503, "HTTP 503")
+            if (items.any { it in bad }) return ApiResult.Failed(code, "HTTP $code")
+            stored += items
+            return ApiResult.Ok
+        }
+        override fun putSession(config: ServerConfig, session: SessionInfo): ApiResult = ApiResult.Ok
+        override fun postSamples(config: ServerConfig, sessionId: String, samples: List<String>) = accept(samples)
+        override fun postLogs(config: ServerConfig, entries: List<String>) = accept(entries)
+    }
+
+    private fun json(numbers: Iterable<Int>) = numbers.map { "{\"t\":$it}" }
+
+    /** Runs until the uploader has nothing left to do; a loop on the same bad item fails instead of hanging. */
+    private fun drain(uploader: Uploader) {
+        repeat(3_000) { if (uploader.runOnce() != UploadOutcome.SENT_MORE) return }
+        error("the queue never drained")
+    }
+
+    @Test fun `only the refused samples are dropped, wherever they are`() {
+        val cases = listOf(setOf(0), setOf(250), setOf(499), setOf(1199), setOf(3, 498, 700), (100..339).toSet(), (0..1199).toSet())
+        for (code in listOf(400, 413)) for (bad in cases) {
+            val queue = queueWith(1200)
+            val client = StrictClient(json(bad).toSet(), code)
+            val dropped = mutableListOf<String>()
+            drain(Uploader(queue, client, configured, log = { _, _, message -> dropped += message }))
+
+            assertEquals(json((0..1199) - bad), client.stored)
+            assertEquals(0L, queue.pendingCount())
+            assertEquals(List(bad.size) { "sample dropped, refused by the server: HTTP $code" }, dropped)
+            assertTrue("${client.requests} requests for ${bad.size} bad samples", client.requests <= 25 + 20 * minOf(bad.size, 3) + bad.size)
+        }
+    }
+
+    @Test fun `losing the server while isolating a bad sample drops nothing`() {
+        val queue = queueWith(8)
+        val client = StrictClient(json(listOf(0)).toSet())
+        val uploader = Uploader(queue, client, configured)
+        repeat(3) { uploader.runOnce() } // 8, 4 and 2 refused: the next request carries only the bad sample
+        client.offline = true
         assertEquals(UploadOutcome.FAILED, uploader.runOnce())
-        assertEquals(0L, queue.pendingCount())
+        assertEquals(8L, queue.pendingCount())
+        client.offline = false
+        drain(uploader)
+        assertEquals(json(1..7), client.stored)
+    }
+
+    @Test fun `only the refused log entry is dropped`() {
+        val queue = queueWith(0).apply { json(0..299).forEach(::enqueueLog) }
+        val client = StrictClient(json(listOf(150)).toSet())
+        drain(Uploader(queue, client, configured))
+        assertEquals(json((0..299) - 150), client.stored)
+        assertTrue(queue.logs.isEmpty())
     }
 
     @Test fun `session registration failure stops before sending samples`() {
@@ -207,9 +264,12 @@ class UploaderTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
 
     @Test fun `invalid diagnostics are dropped`() {
         val queue = queueWith(0).apply { enqueueDiagnostic("s1", "{}") }
-        val uploader = Uploader(queue, FakeClient(diagnosticResult = ApiResult.Failed(400, "inválido")), configured)
+        val logged = mutableListOf<String>()
+        val client = FakeClient(diagnosticResult = ApiResult.Failed(400, "inválido"))
+        val uploader = Uploader(queue, client, configured, log = { _, _, message -> logged += message })
         assertEquals(UploadOutcome.FAILED, uploader.runOnce())
         assertTrue(queue.diagnostics.isEmpty())
+        assertEquals(listOf("diagnostic dropped, refused by the server: inválido"), logged)
     }
 
     @Test fun `oversized diagnostics are dropped`() {
@@ -224,6 +284,21 @@ class UploaderTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
         val uploader = Uploader(queue, FakeClient(diagnosticResult = ApiResult.Failed(null, "sem rede")), configured)
         assertEquals(UploadOutcome.FAILED, uploader.runOnce())
         assertEquals(1, queue.diagnostics.size)
+    }
+
+    @Test fun `with a server the diagnostic is uploaded and also stays on the phone`() {
+        val directory = createTempDirectory().toFile()
+        try {
+            val queue = MemoryQueue()
+            CompositeRecorder.factory(FileRecorderFactory(directory), QueueRecorder.factory(queue))
+                .create(SessionInfo("s1", SourceKind.OBD, 1L)).use { it.recordDiagnostic("{}") }
+            assertEquals(listOf("s1" to "{}"), queue.diagnostics.map { it.sessionId to it.json })
+            Uploader(queue, FakeClient(), configured).runOnce()
+            assertTrue(queue.diagnostics.isEmpty())
+            assertEquals("{}\n", directory.listFiles()!!.single { it.name.endsWith("-s1.diagnostics.jsonl") }.readText())
+        } finally {
+            directory.deleteRecursively()
+        }
     }
 
     @Test fun `idle uploader opens ingest for commands without waiting for a sample`() {

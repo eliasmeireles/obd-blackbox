@@ -1,5 +1,7 @@
 package io.github.eliasmeireles.obdblackbox.data.upload
 
+import io.github.eliasmeireles.obdblackbox.data.logs.AppLog
+import io.github.eliasmeireles.obdblackbox.data.logs.LogLevel
 import kotlin.math.min
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -23,6 +25,9 @@ enum class UploadOutcome { SENT_MORE, IDLE, FAILED, NOT_CONFIGURED }
 /**
  * Drains the [UploadQueue] to the server, one session batch at a time, retrying with backoff. When the queue is
  * empty it waits for [UploadSignal], so a live sample is sent as soon as it is queued.
+ *
+ * The server refuses a whole batch (400/413) because of a single bad item. The batch is then halved until that item
+ * is alone and only it is dropped; each accepted batch doubles the size again.
  */
 class Uploader(
     private val queue: UploadQueue,
@@ -32,9 +37,12 @@ class Uploader(
     private val batchSize: Int = DEFAULT_BATCH,
     private val signal: UploadSignal = UploadSignal(),
     private val enabled: Boolean = true,
+    private val log: AppLog = AppLog.NONE,
 ) {
     private val _status = MutableStateFlow(UploadStatus(enabled = enabled))
     private var logsPausedUntil = 0L
+    private var sampleLimit = batchSize
+    private var logLimit = LOG_BATCH
     val status: StateFlow<UploadStatus> = _status.asStateFlow()
 
     suspend fun run() {
@@ -57,7 +65,7 @@ class Uploader(
         client.maintainConnection(config)
         registerSessions(config)?.let { return fail(it) }
         sendDiagnostics(config)?.let { return it }
-        val batch = queue.nextBatch(batchSize)
+        val batch = queue.nextBatch(sampleLimit)
         if (batch.isEmpty()) return sendLogs(config)
         return when (val result = client.postSamples(config, batch.first().sessionId, batch.map { it.json })) {
             // Caught up with the samples: send the logs in the same cycle. Each new sample triggers a cycle, so
@@ -73,18 +81,26 @@ class Uploader(
      */
     private fun sendLogs(config: ServerConfig): UploadOutcome {
         if (clock() < logsPausedUntil) return finish(UploadOutcome.IDLE)
-        val logs = queue.nextLogs(LOG_BATCH)
+        val logs = queue.nextLogs(logLimit)
         if (logs.isEmpty()) return finish(UploadOutcome.IDLE)
         return when (val result = client.postLogs(config, logs.map { it.json })) {
             ApiResult.Ok -> {
                 queue.removeLogs(logs.map { it.id })
-                finish(if (logs.size >= LOG_BATCH) UploadOutcome.SENT_MORE else UploadOutcome.IDLE)
+                val full = logs.size >= logLimit
+                logLimit = min(LOG_BATCH, logLimit * 2)
+                finish(if (full) UploadOutcome.SENT_MORE else UploadOutcome.IDLE)
             }
             is ApiResult.Failed -> {
                 // 400/413 mean the batch itself is unacceptable; anything else (server without the logs API yet,
                 // network) keeps the logs for later.
                 if (result.code == 413 || (result.code == 400 && !result.message.contains("unknown", ignoreCase = true))) {
-                    queue.removeLogs(logs.map { it.id })
+                    if (logs.size > 1) {
+                        logLimit = logs.size / 2
+                    } else {
+                        queue.removeLogs(logs.map { it.id })
+                        logDropped("log entry", result)
+                    }
+                    return finish(UploadOutcome.SENT_MORE)
                 }
                 logsPausedUntil = clock() + LOG_RETRY_MS
                 finish(UploadOutcome.IDLE)
@@ -103,7 +119,10 @@ class Uploader(
             is ApiResult.Failed -> {
                 when (result.code) {
                     404 -> queue.markUnregistered(item.sessionId)
-                    400, 413 -> queue.removeDiagnostics(listOf(item.id))
+                    400, 413 -> {
+                        queue.removeDiagnostics(listOf(item.id))
+                        logDropped("diagnostic", result)
+                    }
                 }
                 fail(result)
             }
@@ -123,17 +142,29 @@ class Uploader(
     private fun sent(batch: List<QueuedSample>): UploadOutcome {
         queue.remove(batch.map { it.id })
         _status.update { it.copy(lastSuccessMs = clock(), lastError = null) }
-        return finish(if (batch.size >= batchSize) UploadOutcome.SENT_MORE else UploadOutcome.IDLE)
+        val full = batch.size >= sampleLimit
+        sampleLimit = min(batchSize, sampleLimit * 2)
+        return finish(if (full) UploadOutcome.SENT_MORE else UploadOutcome.IDLE)
     }
 
-    /** 404: the server lost the session, register it again. 400/413: the batch can never succeed, drop it. */
+    /** 404: the server lost the session, register it again. 400/413: isolate the bad sample and drop only it. */
     private fun rejected(batch: List<QueuedSample>, result: ApiResult.Failed): UploadOutcome {
-        when (result.code) {
-            404 -> queue.markUnregistered(batch.first().sessionId)
-            400, 413 -> queue.remove(batch.map { it.id })
+        if (result.code != 400 && result.code != 413) {
+            if (result.code == 404) queue.markUnregistered(batch.first().sessionId)
+            return fail(result)
         }
-        return fail(result)
+        if (batch.size > 1) {
+            sampleLimit = batch.size / 2
+        } else {
+            queue.remove(batch.map { it.id })
+            logDropped("sample", result)
+            _status.update { it.copy(lastError = result.message) }
+        }
+        return finish(UploadOutcome.SENT_MORE)
     }
+
+    private fun logDropped(item: String, result: ApiResult.Failed) =
+        log.log(LogLevel.WARN, "upload", "$item dropped, refused by the server: ${result.message}")
 
     private fun fail(result: ApiResult.Failed): UploadOutcome {
         _status.update { it.copy(lastError = result.message) }

@@ -24,6 +24,11 @@ class QueueRecorder(
         signal?.notifyQueued()
     }
 
+    override fun recordDiagnostic(json: String) {
+        queue.enqueueDiagnostic(session.id, json)
+        signal?.notifyQueued()
+    }
+
     override fun close() = Unit
 
     companion object {

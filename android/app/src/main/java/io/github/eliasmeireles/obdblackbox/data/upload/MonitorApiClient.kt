@@ -6,6 +6,7 @@ import io.github.eliasmeireles.obdblackbox.data.recording.SessionInfo
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import org.json.JSONObject
 
 sealed interface ApiResult {
     data object Ok : ApiResult
@@ -56,13 +57,18 @@ class HttpMonitorApiClient(private val appVersion: String) : MonitorApiClient {
             connection.setRequestProperty("Content-Type", "application/json")
             connection.outputStream.use { it.write(body.toByteArray()) }
             val code = connection.responseCode
-            if (code in 200..299) ApiResult.Ok else ApiResult.Failed(code, "HTTP $code")
+            if (code in 200..299) ApiResult.Ok else ApiResult.Failed(code, listOfNotNull("HTTP $code", errorReason(connection)).joinToString(": "))
         } catch (e: IOException) {
             ApiResult.Failed(null, e.message ?: e.javaClass.simpleName)
         } finally {
             connection.disconnect()
         }
     }
+
+    /** The server's `{"error":"..."}`; null when something else answered (a proxy, for example). */
+    private fun errorReason(connection: HttpURLConnection): String? = runCatching {
+        connection.errorStream.bufferedReader().use { JSONObject(it.readText()).getString("error") }
+    }.getOrNull()
 
     private companion object {
         const val CONNECT_TIMEOUT_MS = 10_000

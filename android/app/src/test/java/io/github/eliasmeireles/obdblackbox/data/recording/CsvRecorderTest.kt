@@ -6,6 +6,7 @@ import io.github.eliasmeireles.obdblackbox.domain.alerts.AlertId
 import io.github.eliasmeireles.obdblackbox.domain.alerts.Severity
 import io.github.eliasmeireles.obdblackbox.domain.events.RecordedEvent
 import io.github.eliasmeireles.obdblackbox.domain.snapshot
+import java.io.File
 import java.io.StringWriter
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
@@ -33,7 +34,7 @@ class CsvRecorderTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
     @Test fun `writes values with dot decimals and empty missing cells`() {
         val out = StringWriter()
         val alert = Alert(AlertId.IDLE_DROP, Severity.CRITICAL, "x")
-        CsvRecorder("t.csv", out, format).use {
+        CsvRecorder("t.csv", out, DiagnosticFile(File("unused")), format).use {
             it.record(TelemetryRow(snapshot(Signal.RPM to 812.5, Signal.MODULE_VOLTAGE to 14.06, at = 0L), 1.234, listOf(alert), RecordedEvent("marca_1", 0L, automatic = false)))
         }
         val lines = out.toString().trim().lines()

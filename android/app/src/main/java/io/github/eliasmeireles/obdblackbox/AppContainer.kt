@@ -85,8 +85,8 @@ class AppContainer(context: Context) {
         primary = WebSocketMonitorApiClient(appVersion(context), commandHandler = { name -> executeDiagnosticCommand(name) }),
         fallback = HttpMonitorApiClient(appVersion(context)),
     )
-    val uploader = Uploader(queue, apiClient, serverConfig, signal = uploadSignal, enabled = uploadPolicy.enabled)
     val log = RemoteLog(queue, uploadSignal, enabled = uploadPolicy.enabled)
+    val uploader = Uploader(queue, apiClient, serverConfig, signal = uploadSignal, enabled = uploadPolicy.enabled, log = log)
     val blackBox = BlackBoxController()
     val savedVideos = SavedVideos(appContext)
     val recentRecordings = RecentRecordings(appContext)
@@ -152,12 +152,7 @@ class AppContainer(context: Context) {
 
     private fun newMonitor(config: SourceConfig): Monitor {
         lateinit var session: MonitorSession
-        val source = createSource(config) { reading ->
-            if (!uploadPolicy.enabled) return@createSource
-            val recording = session.recordingSession()
-            queue.enqueueDiagnostic(recording.id, reading.json)
-            uploadSignal.notifyQueued()
-        }
+        val source = createSource(config) { reading -> session.recordDiagnostic(reading.json) }
         val profile = vehicle.load()
         session = MonitorSession(source, recorders, scope, vehicle = profile, fuelHistoryStore = PreferencesFuelHistoryStore(appContext, profile.historyKey), onEvent = blackBox::protect)
         return Monitor(config, source, session)
