@@ -10,6 +10,7 @@ import io.github.eliasmeireles.obdblackbox.ui.theme.AppColors
 fun sourceLabel(status: SourceStatus): Pair<String, Color> = when (status) {
     SourceStatus.Simulated -> text(R.string.msg_simulacao) to AppColors.Warning
     SourceStatus.Connecting -> text(R.string.source_connecting) to AppColors.Warning
+    SourceStatus.Stopped -> text(R.string.source_stopped) to AppColors.Muted
     is SourceStatus.Disconnected -> text(R.string.source_disconnected) to AppColors.Critical
     is SourceStatus.Connected -> when {
         status.bus == "silent" -> text(R.string.source_off) to AppColors.Warning
@@ -22,6 +23,7 @@ fun sourceLabel(status: SourceStatus): Pair<String, Color> = when (status) {
 fun sourceDescription(status: SourceStatus): String = when (status) {
     SourceStatus.Simulated -> text(R.string.msg_simulador_interno_do_app)
     SourceStatus.Connecting -> text(R.string.msg_procurando_a_ponte)
+    SourceStatus.Stopped -> text(R.string.monitor_stopped)
     is SourceStatus.Disconnected -> text(R.string.msg_sem_conexao_value, (status.reason).toString())
     is SourceStatus.Connected -> buildString {
         append(text(R.string.msg_conectada_firmware_value, (status.firmware).toString()))

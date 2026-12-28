@@ -501,4 +501,16 @@
     <string name="unit_pressure">kPa</string>
     <string name="unit_degrees">°</string>
     <string name="unit_percent">%</string>
+    <string name="source_stopped">"PARADO"</string>
+    <string name="source_car_off">"o carro está desligado"</string>
+    <string name="monitor_searching">"Procurando o carro · nada sendo gravado"</string>
+    <string name="monitor_car_off">"Adaptador conectado, carro desligado · nada sendo gravado"</string>
+    <string name="monitor_simulation">"Gravando dados simulados"</string>
+    <string name="monitor_no_adapter">"Nenhum adaptador escolhido · nada sendo gravado"</string>
+    <string name="monitor_stop">"Parar"</string>
+    <string name="monitor_stop_menu">"Parar monitoramento"</string>
+    <string name="monitor_turn_on">"Ligar"</string>
+    <string name="monitor_turn_on_menu">"Ligar monitoramento"</string>
+    <string name="monitor_stopped">"Monitoramento parado"</string>
+    <string name="monitor_stopped_detail">"Nada está sendo gravado."</string>
 </resources>

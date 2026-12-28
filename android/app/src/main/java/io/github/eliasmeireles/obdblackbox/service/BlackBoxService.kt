@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.os.PowerManager
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import io.github.eliasmeireles.obdblackbox.ObdBlackBoxApp
@@ -31,6 +32,9 @@ class BlackBoxService : Service() {
     private var recording: BlackBoxRecording? = null
     private var started = false
     private var stopped = false
+    private val wakeLock by lazy {
+        getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "obdblackbox:video").apply { setReferenceCounted(false) }
+    }
     private val tick = object : Runnable {
         override fun run() {
             safely { recording?.tick() }
@@ -53,6 +57,7 @@ class BlackBoxService : Service() {
         }
         if (started) return START_NOT_STICKY
         started = true
+        wakeLock.acquire()
         try {
             val notifications = VideoNotifications(this)
             if (Build.VERSION.SDK_INT >= 29) {
@@ -106,6 +111,7 @@ class BlackBoxService : Service() {
         runCatching { recording?.stop() }.onFailure { container.log.log(LogLevel.ERROR, "video", "failed to finish: ${it.message}") }
         recording = null
         container.blackBox.stopped(message)
+        wakeLock.release()
         container.log.log(LogLevel.INFO, "video", text(message))
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()

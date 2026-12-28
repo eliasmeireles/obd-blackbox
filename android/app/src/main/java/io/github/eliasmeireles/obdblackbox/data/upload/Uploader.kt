@@ -40,10 +40,15 @@ class Uploader(
     suspend fun run() {
         if (!enabled) return
         var failures = 0
-        while (currentCoroutineContext().isActive) {
-            val outcome = runOnce()
-            failures = if (outcome == UploadOutcome.FAILED) failures + 1 else 0
-            if (outcome == UploadOutcome.IDLE) signal.awaitQueued(IDLE_DELAY_MS) else delay(delayAfter(outcome, failures))
+        try {
+            while (currentCoroutineContext().isActive) {
+                val outcome = runOnce()
+                failures = if (outcome == UploadOutcome.FAILED) failures + 1 else 0
+                if (outcome == UploadOutcome.IDLE) signal.awaitQueued(IDLE_DELAY_MS) else delay(delayAfter(outcome, failures))
+            }
+        } finally {
+            client.disconnect()
+            _status.update { it.copy(live = false) }
         }
     }
 

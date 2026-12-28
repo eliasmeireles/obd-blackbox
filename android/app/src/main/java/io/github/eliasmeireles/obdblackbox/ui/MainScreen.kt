@@ -70,13 +70,15 @@ fun MainScreen(
     videos: List<SavedVideo>,
     recent: List<RecentRecording>,
     videoActions: VideoActions,
+    onMonitoringChange: (Boolean) -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.DASHBOARD) }
     Column(
         Modifier.fillMaxSize().background(AppColors.Background).safeDrawingPadding().padding(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val actions = Actions(state.lastEvent, canSimulateStall, onMarkEvent, onSimulateStall, video, onVideoToggle)
+        val monitoring = source != SourceStatus.Stopped
+        val actions = Actions(state.lastEvent, canSimulateStall, onMarkEvent, onSimulateStall, video, onVideoToggle, monitoring) { onMonitoringChange(!monitoring) }
         val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
         BackHandler(enabled = tab != Tab.DASHBOARD) { tab = Tab.DASHBOARD }
         TopBar(state, source, video = video) {
@@ -87,7 +89,7 @@ fun MainScreen(
             }
             MainMenu(tab, onScreen = { tab = it }, actions = actions, videoCount = videos.size)
         }
-        AlertBanner(state.alerts)
+        if (monitoring) AlertBanner(state.alerts) else StoppedBanner { onMonitoringChange(true) }
         if (tab != Tab.DASHBOARD) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TabChip(text(R.string.msg_painel_298), selected = false) { tab = Tab.DASHBOARD }

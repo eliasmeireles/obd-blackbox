@@ -34,6 +34,8 @@ data class Actions(
     val onSimulateStall: () -> Unit,
     val video: BlackBoxState,
     val onVideoToggle: () -> Unit,
+    val monitoring: Boolean,
+    val onMonitoringToggle: () -> Unit,
 )
 
 /**
@@ -68,6 +70,10 @@ fun MainMenu(screen: Tab, onScreen: (Tab) -> Unit, actions: Actions, videoCount:
                 actions.video.message, color = AppColors.Muted, fontSize = 12.sp,
                 modifier = Modifier.widthIn(max = 300.dp).padding(horizontal = 16.dp, vertical = 4.dp),
             )
+            MenuAction(text(if (actions.monitoring) R.string.monitor_stop_menu else R.string.monitor_turn_on_menu), AppColors.Text) {
+                actions.onMonitoringToggle()
+                open = false
+            }
             if (actions.canSimulateStall) {
                 MenuAction(text(R.string.msg_simular_falha), AppColors.Warning) {
                     actions.onSimulateStall()

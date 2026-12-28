@@ -28,6 +28,9 @@ recording what happened right before and after an event, not only on showing gau
   leave the phone; you decide what to share.
 - Diagnostics: stored, pending and permanent trouble codes with descriptions, freeze frame, readiness monitors and
   vehicle identification. Clearing codes asks for confirmation and saves a reading before and after.
+- Runs in the background: after 5 minutes without the car it lets the phone sleep and looks for the car every 5 minutes
+  (Android may delay it a little), or at once when you open the app, plug in the charger or another Bluetooth device
+  connects. **Stop** in the notification or in the menu ends the monitoring; opening the app turns it back on.
 - A CSV file per trip (a pause of more than 5 minutes starts another one), a simulation mode to try everything without
   a car, English and Portuguese, light and dark themes (both follow the phone by default).
 

@@ -38,6 +38,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -50,7 +51,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private fun <T> Flow<T>.keep(initial: T): StateFlow<T> = stateIn(viewModelScope, SharingStarted.Eagerly, initial)
 
     val state: StateFlow<DashboardState> = monitor.flatMapLatest { it.session.state }.keep(monitor.value.session.state.value)
-    val sourceStatus: StateFlow<SourceStatus> = monitor.flatMapLatest { it.source.status }.keep(monitor.value.source.status.value)
+    val sourceStatus: StateFlow<SourceStatus> = combine(container.stopped, monitor.flatMapLatest { it.source.status }) { stopped, status ->
+        if (stopped) SourceStatus.Stopped else status
+    }.keep(if (container.stopped.value) SourceStatus.Stopped else monitor.value.source.status.value)
     val diagnostics: StateFlow<ReceivedDiagnostic?> = monitor.flatMapLatest { (it.source as? DiagnosticsReader)?.diagnostics ?: flowOf(null) }.keep(null)
     val supportsDiagnostics = monitor.map { it.source is DiagnosticsReader }.keep(monitor.value.source is DiagnosticsReader)
     private val _diagnosticBusy = MutableStateFlow(false)

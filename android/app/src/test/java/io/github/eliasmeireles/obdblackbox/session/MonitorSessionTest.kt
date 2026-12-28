@@ -345,6 +345,18 @@ class MonitorSessionTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
         trips.session.stop()
     }
 
+    @Test fun `stop closes the recording at once and ignores what arrives later`() = runTest {
+        val trips = Trips(this)
+        trips.session.start()
+        trips.drive(0)
+        val rows = trips.recorders.single().rows.size
+        trips.session.stop()
+        assertEquals(true, trips.recorders.single().closed)
+        assertNull(trips.session.state.value.recordingName)
+        trips.drive(2_000)
+        assertEquals(rows, trips.recorders.single().rows.size)
+    }
+
     @Test fun `samples the ECU did not answer do not keep the trip open`() = runTest {
         val trips = Trips(this)
         trips.session.start()

@@ -19,6 +19,9 @@ sealed interface SourceStatus {
 
     data object Connecting : SourceStatus
 
+    /** The person stopped the monitoring. */
+    data object Stopped : SourceStatus
+
     /** [simulatedCar] is true for the fake bridge on the PC; [bus] is the last CAN bus state reported. */
     data class Connected(val firmware: String, val simulatedCar: Boolean, val bus: String? = null) : SourceStatus
 

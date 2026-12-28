@@ -55,7 +55,6 @@ class MainActivity : ComponentActivity() {
         hideSystemBars()
         applyDebugServerConfig(intent)
         requestNotificationPermission()
-        MonitorService.start(this)
         setContent {
             val theme by viewModel.theme.collectAsStateWithLifecycle()
             val vehicle by viewModel.vehicle.collectAsStateWithLifecycle()
@@ -166,9 +165,22 @@ class MainActivity : ComponentActivity() {
                         onSaveAllRecent = viewModel::saveAllRecent,
                         onDeleteAllRecent = viewModel::deleteAllRecent,
                     ),
+                    onMonitoringChange = { on -> if (on) MonitorService.start(this@MainActivity) else MonitorService.stop(this@MainActivity) },
                 )
             }
         }
+    }
+
+    /** Opening the app turns the monitoring on, also after the person stopped it, and looks for the car at once. */
+    override fun onStart() {
+        super.onStart()
+        MonitorService.start(this)
+        (application as ObdBlackBoxApp).container.power.setOnScreen(true)
+    }
+
+    override fun onStop() {
+        (application as ObdBlackBoxApp).container.power.setOnScreen(false)
+        super.onStop()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
