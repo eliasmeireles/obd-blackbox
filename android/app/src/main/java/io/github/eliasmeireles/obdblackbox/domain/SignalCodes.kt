@@ -12,10 +12,13 @@ object SignalCodes {
         9 to "bifuel_gasoline", 11 to "bifuel_ethanol", 13 to "bifuel_cng", 17 to "hybrid_gasoline", 18 to "hybrid_ethanol", 19 to "hybrid_diesel",
     )
 
+    private val names = mapOf(Signal.FUEL_SYSTEM to FUEL_SYSTEM, Signal.FUEL_TYPE to FUEL_TYPE)
+
+    fun isCode(signal: Signal?): Boolean = signal in names
+
+    /** The code written as [name], the way back of the function below. */
+    fun code(signal: Signal, name: String): Int? = names[signal]?.entries?.firstOrNull { it.value == name }?.key
+
     /** The name of the code in [value]; null for quantities and for codes outside the tables. */
-    fun name(signal: Signal, value: Double): String? = when (signal) {
-        Signal.FUEL_SYSTEM -> FUEL_SYSTEM[value.toInt()]
-        Signal.FUEL_TYPE -> FUEL_TYPE[value.toInt()]
-        else -> null
-    }
+    fun name(signal: Signal, value: Double): String? = names[signal]?.get(value.toInt())
 }

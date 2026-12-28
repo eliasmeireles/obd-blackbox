@@ -31,6 +31,9 @@ data class TripStats(
     companion object {
         /** Gaps longer than this (reconnects, pauses) are not integrated. */
         const val MAX_GAP_MS = 5_000L
+
+        /** Longer without the car answering is another trip; shorter is a Bluetooth drop or a quick stop. */
+        const val TRIP_GAP_MS = 5 * 60_000L
         private const val MS_PER_HOUR = 3_600_000.0
         private const val MIN_FUEL_FOR_AVERAGE_L = 0.05
     }

@@ -34,7 +34,8 @@ import io.github.eliasmeireles.obdblackbox.ui.theme.TabularNumbers
 import io.github.eliasmeireles.obdblackbox.ui.theme.AppColors
 
 /** Screens of the app; the Painel (dashboard) is the home screen, the others open from the menu. */
-enum class Tab(private val labelId: Int) { DASHBOARD(R.string.msg_painel), DIAGNOSTICS(R.string.msg_dados), VIDEOS(R.string.msg_videos_salvos);
+enum class Tab(private val labelId: Int) { DASHBOARD(R.string.msg_painel), DIAGNOSTICS(R.string.msg_dados), VIDEOS(R.string.msg_videos_salvos),
+    TRIPS(R.string.trips);
     val label: String get() = text(labelId)
 }
 

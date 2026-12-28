@@ -37,12 +37,10 @@ internal object DiagnosticLabels {
     fun reading(key: String, value: Double?, decimals: Int): String {
         val signal = Signal.entries.firstOrNull { it.csvColumn == key }
         return value?.let { signal?.let { s -> SignalCodes.name(s, it) } }?.let(::name)
-            ?: value.formatPtOrDash(if (signal in CODED) 0 else decimals)
+            ?: value.formatPtOrDash(if (SignalCodes.isCode(signal)) 0 else decimals)
     }
 
     /** Whether the ECU listed its PIDs ([supported]) and the one of this [signal] is not there. */
     fun notReported(signal: Signal, supported: List<Int>): Boolean =
         supported.isNotEmpty() && Pid.entries.none { it.signal == signal && it.code in supported }
-
-    private val CODED = setOf(Signal.FUEL_SYSTEM, Signal.FUEL_TYPE)
 }

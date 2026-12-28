@@ -30,8 +30,10 @@ object VideoNames {
     }
 
     /** What made the app keep the clip, in the app language. File names keep the stable event tags (marca_1, desligou_sozinho). */
-    fun reason(name: String): String {
-        val label = name.removeSuffix(".mp4").split('-', limit = 4).getOrNull(3).orEmpty()
+    fun reason(name: String): String = describe(name.removeSuffix(".mp4").split('-', limit = 4).getOrNull(3).orEmpty())
+
+    /** An event tag in the app language. */
+    fun describe(label: String): String {
         return when {
             label.startsWith("marca_") -> text(R.string.msg_marcacao_value, (label.removePrefix("marca_")).toString())
             label.startsWith("desligou_sozinho") -> text(R.string.msg_motor_apagou_sozinho)

@@ -38,6 +38,9 @@ recording what happened right before and after an event, not only on showing gau
   confirmation and saves a reading before and after; if the first one cannot be saved, nothing is cleared.
   About 10 seconds after the engine stalls or you mark an event, the app takes a reading by itself and links it to the
   event, without interrupting the recording.
+- Trips: every recorded trip on the phone, with totals, one chart per signal (minimum, average and maximum), the minute
+  around each event and its diagnostics. Share the CSV and the diagnostics through Android, without the VIN unless you
+  choose to include it, or delete the trip. Works offline.
 - A CSV file per trip (a pause of more than 5 minutes starts another one), a simulation mode to try everything without
   a car, English and Portuguese, light and dark themes (both follow the phone by default).
 
@@ -121,7 +124,7 @@ never mixed with real readings, in the app and on the server.
 
 Everything stays on the phone (diagnostics files include the VIN, if the car reports it) unless you build the app with a server address. In that case it sends the readings,
 events, diagnostics (including the VIN, if the car reports it) and app logs to **your** server, authenticated with
-the key you configured. Videos are never uploaded.
+the key you configured. Videos are never uploaded. Files you share from Trips leave out the VIN unless you include it.
 
 ## Repository layout
 
