@@ -21,6 +21,8 @@ recording what happened right before and after an event, not only on showing gau
   fuel level, plus every other PID the car answers.
 - Fuel range learned from your car's own consumption (no fixed km/l): litres left and kilometres to empty, based on
   a vehicle profile (tank size, engine displacement and fuel).
+- Consumption corrected at the pump: tell the app what is in a flex tank and how many litres filled it, and it adjusts
+  the estimate. The screen says whether the number is estimated, adjusted or measured by the car.
 - Event detection: tells an engine that stalls by itself apart from one switched off with the key, and lets you mark
   an event with one tap while driving.
 - Black box: optional screen and microphone recording in 5-minute segments kept for about 2 hours (2 GB at most).

@@ -80,6 +80,11 @@ The app also sends, when the car reports them: `o2_b1s2_v, fuel_system, cmd_lamb
 pedal_e_pct, relative_throttle_pct, throttle_b_pct, baro_kpa, maf_gs, ambient_c, fuel_rate_lph, fuel_type, ethanol_pct,
 odometer_km`, plus the estimates `fuel_liters_est` and `fuel_range_km_est`. They live in `extra`.
 
+`fuel_rate_lph_est` is the consumption the app shows, in L/h: the car's own value (`fuel_rate_lph`) when it reports one;
+otherwise an estimate from the measured air flow (`maf_gs`) or from rpm and manifold pressure, for the fuel in the tank
+and multiplied by the factor learned when the person refuels. It is 0 while the car reports a fuel cut.
+`fuel_range_km_est` follows it.
+
 `fuel_system` and `fuel_type` carry the numeric code of SAE J1979 (PIDs 03, bank 1, and 51). The dashboard shows their
 meaning and both CSV files have its name (`closed_loop`, `ethanol`); a code outside the tables stays a number. Code 4 of
 `fuel_system` (`open_loop_load`) means high load or fuel cut: the standard does not tell them apart.
