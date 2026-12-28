@@ -85,6 +85,9 @@ for anything else.
 `DIAG [reason]` requests a full ECU snapshot; omitted reason defaults to `manual`. The bridge replies
 `DIAG <json>` followed by `OK DIAG`, or `ERR DIAG <reason>` when it cannot communicate with the ECU.
 After every ECU connection it also sends an unsolicited snapshot with reason `connect`.
+The app sends `DIAG event` about 10 s after a stall or a manual mark, and up to two more times if it fails.
+While reading a snapshot, a bridge that is streaming should keep sending samples of the fast PIDs, at least one per
+second; the Android in-process ELM bridge sends about two.
 Only `DIAG` message lines may contain up to **8192 bytes** (including the `DIAG ` prefix, excluding newline);
 other message lines retain the 512-byte limit. Snapshot JSON uses UTF-8; receivers preserve unknown fields.
 
