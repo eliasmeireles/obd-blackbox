@@ -122,7 +122,8 @@ class BridgeSource(
         return runCatching { link.send(BridgeProtocol.DTC) }.isSuccess
     }
 
-    override suspend fun requestDiagnostics(): DiagnosticResult = commands.execute(BridgeProtocol.DIAG, text(R.string.msg_diagnostico_lido))
+    override suspend fun requestDiagnostics(reason: String?): DiagnosticResult =
+        commands.execute(BridgeProtocol.DIAG, text(R.string.msg_diagnostico_lido), argument = reason)
 
     /** An external bridge clears without waiting for the app, so a reading is stored here before asking it to. */
     override suspend fun clearDtcs(): DiagnosticResult {
