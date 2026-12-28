@@ -47,6 +47,7 @@ class ElmBridge(
     private var seq = 0L
     private var emptyCycles = 0
     private var lastAnswerMs = 0L
+    private var lastCycleMs = 0L
     private var lastStatusMs = 0L
     private var rx = 0L
     private var tx = 0L
@@ -139,21 +140,22 @@ class ElmBridge(
             emptyCycles = 0
         }
         runCommands()
-        if (streaming) cycle()
+        if (streaming && supported != null) cycle()
         status(force = false)
         summary()
         Thread.sleep((periodMs - (clock() - started)).coerceAtLeast(if (streaming) 0 else IDLE_SLEEP_MS))
     }
 
-    private fun cycle() {
+    private fun cycle(includeSlow: Boolean = true) {
         val active = active()
         if (active.isEmpty()) return
         val now = clock()
+        lastCycleMs = now
         val fast = active.filter { it in FAST_PIDS }
         val slow = active.filterNot { it in FAST_PIDS }
         val read = mutableMapOf<Int, IntArray>()
         fast.chunked(Elm327.MAX_PIDS_PER_REQUEST).forEach { read += group(it) }
-        if (slow.isNotEmpty()) {
+        if (includeSlow && slow.isNotEmpty()) {
             val count = if (multiPid == false) 1 else SLOW_PER_CYCLE
             val chunk = List(minOf(count, slow.size)) { slow[(slowCursor + it) % slow.size] }
             slowCursor = (slowCursor + chunk.size) % slow.size
@@ -233,14 +235,40 @@ class ElmBridge(
         window.maxMs = 0
     }
 
+    /**
+     * A full reading takes seconds. Without the fast PIDs in between, that stretch would be missing from the recording
+     * and a key-off inside it would look like a stall.
+     */
+    private fun <T> keepingFastPids(read: () -> T): T {
+        elm.beforeRequest = ::fastPidsWhenDue
+        try {
+            return read()
+        } finally {
+            elm.beforeRequest = null
+        }
+    }
+
+    private fun fastPidsWhenDue() {
+        if (!streaming || supported == null || clock() - lastCycleMs < FAST_WHILE_READING_MS) return
+        // The cycle makes requests too, and they must not start another one.
+        elm.beforeRequest = null
+        try {
+            cycle(includeSlow = false)
+        } finally {
+            elm.beforeRequest = ::fastPidsWhenDue
+        }
+    }
+
     /** Reads the ECU's state (lamp, codes, freeze frame, self-tests, identification) and records it. Only reads. */
     private fun readDiagnostics(reason: String): DiagnosticSnapshot? {
         if (supported == null) return null
         return runCatching {
             check(elm.obd("0100").ok) { text(R.string.msg_sem_comunicacao_com_a_central) }
-            val snapshot = ElmDiagnostics.read(elm, supported.orEmpty(), adapter, reason, clock)
+            val snapshot = keepingFastPids { ElmDiagnostics.read(elm, supported.orEmpty(), adapter, reason, clock) }
             // No status reply means that the ECU may have disappeared since connectEcu().
             check(snapshot.stored != null && snapshot.pending != null) { text(R.string.msg_a_central_nao_respondeu_ao_diagnostico) }
+            // An ECU switched off halfway answers "NO DATA", the same as having no codes.
+            check(elm.obd("0100").ok) { text(R.string.msg_sem_comunicacao_com_a_central) }
             val json = snapshot.toJson().toString()
             if (reason == "before_clear") saveBeforeClear?.invoke(json)
             output.offer("DIAG $json")
@@ -310,6 +338,7 @@ class ElmBridge(
     companion object {
         /** Read every cycle: what changes fast and matters at the moment of a stall. */
         val FAST_PIDS = setOf(0x0C, 0x0D, 0x11, 0x49, 0x4C, 0x0B)
+        private const val FAST_WHILE_READING_MS = 500L
         private const val SLOW_PER_CYCLE = 3
         private const val SLOW_STALE_MS = 5_000L
         private const val EMPTY_CYCLES_LIMIT = 5
