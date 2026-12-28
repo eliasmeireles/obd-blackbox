@@ -43,6 +43,7 @@ class ElmBridge(
     private var supported: Set<Int>? = null
     private var adapter: String? = null
     private var multiPid: Boolean? = null
+    private var engineFilterLost = false
     private var seq = 0L
     private var emptyCycles = 0
     private var lastAnswerMs = 0L
@@ -138,7 +139,7 @@ class ElmBridge(
             emptyCycles = 0
         }
         runCommands()
-        if (streaming) cycle()
+        if (streaming && supported != null) cycle()
         status(force = false)
         summary()
         Thread.sleep((periodMs - (clock() - started)).coerceAtLeast(if (streaming) 0 else IDLE_SLEEP_MS))
@@ -227,14 +228,34 @@ class ElmBridge(
         window.maxMs = 0
     }
 
+    /**
+     * The other ECUs' codes, one by one. If the adapter ever fails to go back to the engine, the engine is searched
+     * again and the others are left alone until the next connection.
+     */
+    private fun readOtherEcus(): List<OtherEcu> = elm.otherEcus.map { ecu ->
+        val lost = OtherEcu(ecu, answered = false)
+        if (engineFilterLost) return@map lost
+        try {
+            ElmDiagnostics.readOther(elm, ecu)
+        } catch (_: EngineFilterLost) {
+            engineFilterLost = true
+            supported = null
+            lost
+        }
+    }
+
     /** Reads the ECU's state (lamp, codes, freeze frame, self-tests, identification) and records it. Only reads. */
     private fun readDiagnostics(reason: String): DiagnosticSnapshot? {
         if (supported == null) return null
         return runCatching {
+            val started = clock()
             check(elm.obd("0100").ok) { text(R.string.msg_sem_comunicacao_com_a_central) }
-            val snapshot = ElmDiagnostics.read(elm, supported.orEmpty(), adapter, reason, clock)
+            val engine = ElmDiagnostics.read(elm, supported.orEmpty(), adapter, reason, clock)
             // No status reply means that the ECU may have disappeared since connectEcu().
-            check(snapshot.stored != null && snapshot.pending != null) { text(R.string.msg_a_central_nao_respondeu_ao_diagnostico) }
+            check(engine.stored != null && engine.pending != null) { text(R.string.msg_a_central_nao_respondeu_ao_diagnostico) }
+            val engineDone = clock()
+            val snapshot = engine.copy(otherEcus = readOtherEcus())
+            trace.log("diagnostics took ${clock() - started} ms, ${clock() - engineDone} ms of it on ${snapshot.otherEcus.size} other ECUs")
             val json = snapshot.toJson().toString()
             if (reason == "before_clear") saveBeforeClear?.invoke(json)
             output.offer("DIAG $json")
@@ -254,10 +275,11 @@ class ElmBridge(
     }
 
     private fun clearCodes() {
-        if (readDiagnostics("before_clear") == null) {
-            err(BridgeProtocol.CLEAR_DTCS, text(R.string.msg_nao_foi_possivel_guardar_o_diagnostico_antes_de_apagar))
-            return
-        }
+        val before = readDiagnostics("before_clear")
+            ?: return err(BridgeProtocol.CLEAR_DTCS, text(R.string.msg_nao_foi_possivel_guardar_o_diagnostico_antes_de_apagar))
+        // Every ECU hears mode 04, so codes that could not be read would be lost.
+        val silent = before.otherEcus.filterNot { it.answered }.joinToString(", ") { it.ecuId }
+        if (silent.isNotEmpty()) return err(BridgeProtocol.CLEAR_DTCS, text(R.string.msg_nada_foi_apagado_a_central_value_nao_respondeu, silent))
         val refusal = runCatching { elm.clearDtcs() }.getOrElse { text(R.string.msg_a_central_nao_respondeu_ao_pedido_de_apagar) }
         slowPids.clear()
         val after = readDiagnostics("after_clear")

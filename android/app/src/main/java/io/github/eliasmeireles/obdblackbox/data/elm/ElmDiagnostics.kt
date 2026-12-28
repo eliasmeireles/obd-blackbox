@@ -2,6 +2,7 @@ package io.github.eliasmeireles.obdblackbox.data.elm
 
 import io.github.eliasmeireles.obdblackbox.domain.SignalCodes
 import io.github.eliasmeireles.obdblackbox.domain.obd.Pid
+import java.io.IOException
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -10,6 +11,34 @@ data class Monitor(val name: String, val available: Boolean, val complete: Boole
 
 /** Freeze frame (mode 02, frame 0): the code that stored it and the values at that moment. */
 data class FreezeFrame(val dtc: String?, val values: Map<String, Double>)
+
+/** What an ECU other than the engine tells. A null list was not reported, which is not the same as no codes. */
+data class OtherEcu(
+    val ecuId: String,
+    val answered: Boolean,
+    val milOn: Boolean? = null,
+    val dtcCount: Int? = null,
+    val calibrationId: String? = null,
+    val ecuName: String? = null,
+    val stored: List<String>? = null,
+    val pending: List<String>? = null,
+    val permanent: List<String>? = null,
+) {
+    /** Without `dtcs` the ECU did not answer. */
+    fun toJson(): JSONObject = JSONObject()
+        .put("ecu_id", ecuId)
+        .putOpt("mil_on", milOn)
+        .putOpt("dtc_count", dtcCount)
+        .putOpt("calibration_id", calibrationId)
+        .putOpt("ecu_name", ecuName)
+        .putOpt(
+            "dtcs",
+            if (!answered) null else JSONObject()
+                .putOpt("stored", stored?.let(::JSONArray))
+                .putOpt("pending", pending?.let(::JSONArray))
+                .putOpt("permanent", permanent?.let(::JSONArray)),
+        )
+}
 
 /**
  * Everything the engine ECU tells about its state, beyond the live values: check-engine lamp, codes, freeze
@@ -36,6 +65,7 @@ data class DiagnosticSnapshot(
     val freezeFrame: FreezeFrame?,
     /** Self-tests of the current driving cycle; here `available` means enabled in this cycle. */
     val cycleMonitors: List<Monitor> = emptyList(),
+    val otherEcus: List<OtherEcu> = emptyList(),
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("t", t)
@@ -61,6 +91,7 @@ data class DiagnosticSnapshot(
                 .put("permanent", JSONArray(permanent.orEmpty())),
         )
         .putOpt("freeze_frame", freezeFrame?.let { JSONObject().putOpt("dtc", it.dtc).put("values", JSONObject(it.values)) })
+        .putOpt("other_ecus", otherEcus.ifEmpty { null }?.let { ecus -> JSONArray(ecus.map { it.toJson() }) })
 
     private fun monitorsJson(monitors: List<Monitor>) =
         JSONArray(monitors.map { JSONObject().put("name", it.name).put("available", it.available).put("complete", it.complete) })
@@ -130,6 +161,34 @@ object ElmDiagnostics {
             freezeFrame = frame,
             cycleMonitors = cycle?.let(::monitors).orEmpty(),
         )
+    }
+
+    /**
+     * Lamp, codes and identification of an ECU other than the engine. Two short visits, with the engine back in between.
+     * The codes are asked twice when they do not come: the adapter adapts its waiting time to the engine's replies.
+     */
+    fun readOther(elm: Elm327, ecu: String): OtherEcu {
+        fun codes(mode: Int) = elm.readDtcs(mode, silenceIsNone = false)
+        val state = visit(elm, ecu) {
+            val status = elm.readPid(0x01, 4)
+            OtherEcu(
+                ecuId = ecu,
+                answered = true,
+                milOn = status?.let { it[0] and 0x80 != 0 },
+                dtcCount = status?.let { it[0] and 0x7F },
+                stored = codes(3) ?: codes(3),
+                pending = codes(7) ?: codes(7),
+                permanent = codes(0x0A),
+            )
+        }
+        if (state == null || listOf(state.milOn, state.stored, state.pending, state.permanent).all { it == null }) return OtherEcu(ecu, answered = false)
+        return visit(elm, ecu) { state.copy(calibrationId = elm.readVehicleInfo(0x04), ecuName = elm.readVehicleInfo(0x0A)) } ?: state
+    }
+
+    private fun <T> visit(elm: Elm327, ecu: String, read: () -> T): T? = try {
+        elm.fromEcu(ecu, read)
+    } catch (_: IOException) {
+        null
     }
 
     /** PID 01 (since the codes were cleared) or 41 (this driving cycle) bytes B–D: availability and incompleteness bits of each self-test (SAE J1979). */
