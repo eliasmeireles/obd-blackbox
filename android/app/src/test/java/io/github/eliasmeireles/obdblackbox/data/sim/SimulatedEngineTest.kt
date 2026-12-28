@@ -29,7 +29,8 @@ class SimulatedEngineTest : io.github.eliasmeireles.obdblackbox.ResourceTest() {
         run(engine, 2.0)
         engine.requestStall()
         val samples = run(engine, 14.0)
-        val alerts = samples.flatMap { s -> AlertRules().evaluate(s).map { it.id } }.toSet()
+        val rules = AlertRules()
+        val alerts = samples.flatMap { s -> rules.evaluate(s).map { it.id } }.toSet()
         assertTrue(alerts.containsAll(listOf(AlertId.IDLE_DROP, AlertId.NO_THROTTLE_RESPONSE, AlertId.LEAN_MIXTURE)))
         assertEquals(0.0, samples.last()[Signal.RPM]!!, 0.0)
     }

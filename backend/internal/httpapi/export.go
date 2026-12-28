@@ -20,6 +20,11 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 		h.respond(w, nil, err)
 		return
 	}
+	extras, err := h.service.ExtraSignals(r.Context(), id)
+	if err != nil {
+		h.respond(w, nil, err)
+		return
+	}
 	q := telemetry.Query{Limit: 5000}
 	samples, err := h.service.Samples(r.Context(), id, q)
 	if err != nil {
@@ -30,13 +35,13 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="obd-ii-`+id+`.csv"`)
 	writer := csv.NewWriter(w)
 	header := append([]string{"timestamp", "epoch_ms"}, telemetry.Signals...)
-	header = append(header, "alerts", "event")
+	header = append(append(header, "alerts", "event"), extras...)
 	if writer.Write(header) != nil {
 		return
 	}
 	for {
 		for _, sample := range samples {
-			if writer.Write(csvRow(sample, h.timezone)) != nil {
+			if writer.Write(csvRow(sample, h.timezone, extras)) != nil {
 				return
 			}
 		}
@@ -53,19 +58,28 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// csvRow formats a sample with empty nulls and dot decimal signals.
-func csvRow(s telemetry.Sample, zone *time.Location) []string {
+// csvRow formats a sample with empty nulls and dot decimals, appending extras after the fixed columns.
+func csvRow(s telemetry.Sample, zone *time.Location, extras []string) []string {
 	row := []string{time.UnixMilli(s.T).In(zone).Format(time.RFC3339Nano), strconv.FormatInt(s.T, 10)}
 	for _, key := range telemetry.Signals {
-		cell := ""
-		if v, ok := s.V[key]; ok {
-			cell = strconv.FormatFloat(v, 'f', -1, 64)
-		}
-		row = append(row, cell)
+		row = append(row, csvCell(s, key))
 	}
 	event := ""
 	if s.Event != nil {
 		event = *s.Event
 	}
-	return append(row, strings.Join(s.Alerts, "|"), event)
+	row = append(row, strings.Join(s.Alerts, "|"), event)
+	for _, key := range extras {
+		row = append(row, csvCell(s, key))
+	}
+	return row
+}
+
+// csvCell formats one signal, leaving the cell empty when the sample does not have it.
+func csvCell(s telemetry.Sample, key string) string {
+	v, ok := s.V[key]
+	if !ok {
+		return ""
+	}
+	return strconv.FormatFloat(v, 'f', -1, 64)
 }

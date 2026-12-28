@@ -133,6 +133,15 @@ func (r *Repository) Samples(ctx context.Context, id string, q telemetry.Query) 
 	return out, rows.Err()
 }
 
+// ExtraSignals returns the distinct JSONB signal names of a session in alphabetical order.
+func (r *Repository) ExtraSignals(ctx context.Context, id string) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `SELECT DISTINCT jsonb_object_keys(extra) FROM samples WHERE session_id=$1 ORDER BY 1`, id)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
 // sampleQuery builds a parameterized query with filtering before downsampling.
 func sampleQuery(id string, q telemetry.Query) (string, []any) {
 	columns := `t,` + strings.Join(telemetry.Signals, ",") + `,extra,alerts,event`

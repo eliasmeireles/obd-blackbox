@@ -18,6 +18,7 @@ import io.github.eliasmeireles.obdblackbox.domain.fuel.FuelEstimator
 import io.github.eliasmeireles.obdblackbox.domain.fuel.FuelHistoryStore
 import io.github.eliasmeireles.obdblackbox.domain.fuel.FuelRange
 import io.github.eliasmeireles.obdblackbox.domain.fuel.FuelRangeEstimator
+import io.github.eliasmeireles.obdblackbox.domain.trip.TripStats
 import io.github.eliasmeireles.obdblackbox.R
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
@@ -58,20 +59,28 @@ class MonitorSession(
 
     /** When the last reading was processed (app clock), to know whether readings are flowing. */
     @Volatile private var lastReadingAt: Long? = null
-    private val stallDetector = StallDetector()
+
+    /** When the car last gave a reading with data or a diagnostic (app clock): a long silence ends the trip. */
+    private var lastActivityAt = 0L
+    private var stallDetector = StallDetector()
     private var job: Job? = null
     private var recorder: SessionRecorder? = null
     private var recorderKind: SourceKind? = null
     private var recording: SessionInfo? = null
 
+    /** The recording of the current trip; called when the car answers, so it opens another one after a long pause. */
     @Synchronized
     fun recordingSession(): SessionInfo {
         val kind = source.currentKind()
-        if (recorder == null || recorderKind != kind) {
+        val now = clock()
+        val newTrip = now - lastActivityAt > TRIP_GAP_MS
+        lastActivityAt = now
+        if (recorder == null || recorderKind != kind || newTrip) {
             recorder?.close()
-            recording = SessionInfo(newId(), kind, clock(), vehicle.name.ifBlank { text(R.string.my_car) })
+            stallDetector = StallDetector()
+            recording = SessionInfo(newId(), kind, now, vehicle.name.ifBlank { text(R.string.my_car) })
             recorder = recorders.create(recording!!).also { opened ->
-                _state.update { it.copy(recordingName = opened.name, sourceKind = kind) }
+                _state.update { it.copy(recordingName = opened.name, sourceKind = kind, trip = TripStats(), eventCount = 0) }
             }
             recorderKind = kind
         }
@@ -95,16 +104,14 @@ class MonitorSession(
 
     /**
      * Collects the source. A recording session (CSV + upload) opens at the first sample or diagnostic, and a new
-     * one is opened whenever the data kind changes, so simulated and real samples never share a session.
+     * one is opened after a pause longer than [TRIP_GAP_MS] (another trip) or whenever the data kind changes, so
+     * simulated and real samples never share a session.
      */
     fun start() {
         if (job?.isActive == true) return
         job = scope.launch(ioDispatcher) {
             try {
-                source.snapshots().collect { snapshot ->
-                    recordingSession()
-                    process(snapshot, recorder!!)
-                }
+                source.snapshots().collect(::process)
             } finally {
                 realFuelRange.flush()
                 closeRecording()
@@ -136,13 +143,17 @@ class MonitorSession(
         job = null
     }
 
-    private fun process(snapshot: VehicleSnapshot, recorder: SessionRecorder) {
+    /** Synchronized with [recordingSession]: a diagnostic, from another thread, may close the recording in use. */
+    @Synchronized
+    private fun process(snapshot: VehicleSnapshot) {
+        // A bridge may keep sending empty samples with the ignition off; they are recorded but do not prolong the trip.
+        if (recorderKind != source.currentKind() || snapshot.values.isNotEmpty()) recordingSession()
         lastReadingAt = clock()
         val lph = fuel.litersPerHour(snapshot)
         val range = (if (source.currentKind() == SourceKind.OBD) realFuelRange else simulatedFuelRange).advance(snapshot, lph)
         val alerts = alertRules.evaluate(snapshot)
         val event = nextEvent(snapshot)
-        recorder.record(TelemetryRow(snapshot, lph, alerts, event, range.litersLeft, range.rangeKm))
+        recorder!!.record(TelemetryRow(snapshot, lph, alerts, event, range.litersLeft, range.rangeKm))
         event?.let(onEvent)
         _state.update { current ->
             current.copy(
@@ -172,5 +183,8 @@ class MonitorSession(
     private companion object {
         /** A reading this recent means samples are flowing and a mark can wait for the next one. */
         const val LIVE_READING_MS = 3_000L
+
+        /** Longer without the car answering is another trip; shorter is a Bluetooth drop or a quick stop. */
+        const val TRIP_GAP_MS = 5 * 60_000L
     }
 }

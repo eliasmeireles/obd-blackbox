@@ -27,10 +27,10 @@ recording what happened right before and after an event, not only on showing gau
   The 2 minutes before and after every event are saved to the gallery (`Movies/OBD Black Box`). Recordings never
   leave the phone; you decide what to share.
 - Diagnostics: stored, pending and permanent trouble codes with descriptions, freeze frame, readiness monitors and
-  vehicle identification. Every reading is kept in a file next to the session CSV. Clearing codes asks for
+  vehicle identification. Every reading is kept in a file next to the trip's CSV. Clearing codes asks for
   confirmation and saves a reading before and after; if the first one cannot be saved, nothing is cleared.
-- A CSV file per session, a simulation mode to try everything without a car, English and Portuguese, light and
-  dark themes (both follow the phone by default).
+- A CSV file per trip (a pause of more than 5 minutes starts another one), a simulation mode to try everything without
+  a car, English and Portuguese, light and dark themes (both follow the phone by default).
 
 **Server (optional, self-hosted)**
 
