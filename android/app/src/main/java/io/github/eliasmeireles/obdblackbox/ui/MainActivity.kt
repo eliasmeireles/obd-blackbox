@@ -30,6 +30,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.eliasmeireles.obdblackbox.ObdBlackBoxApp
+import io.github.eliasmeireles.obdblackbox.ui.trips.TripActions
 import io.github.eliasmeireles.obdblackbox.ui.videos.VideoActions
 import io.github.eliasmeireles.obdblackbox.data.bridge.BluetoothTarget
 import io.github.eliasmeireles.obdblackbox.data.bridge.LinkMode
@@ -93,6 +94,7 @@ class MainActivity : ComponentActivity() {
                 val probe by viewModel.probe.collectAsStateWithLifecycle()
                 val video by viewModel.video.collectAsStateWithLifecycle()
                 val videos by viewModel.videos.collectAsStateWithLifecycle()
+                val trips by viewModel.trips.collectAsStateWithLifecycle()
                 val recent by viewModel.recent.collectAsStateWithLifecycle()
                 var showVideoNotice by rememberSaveable { mutableStateOf(false) }
                 val videoPreferences = getSharedPreferences("video_notice", MODE_PRIVATE)
@@ -165,6 +167,18 @@ class MainActivity : ComponentActivity() {
                         onSaveRecent = viewModel::saveRecent,
                         onSaveAllRecent = viewModel::saveAllRecent,
                         onDeleteAllRecent = viewModel::deleteAllRecent,
+                    ),
+                    trips = trips,
+                    tripActions = TripActions(
+                        onRefresh = viewModel::refreshTrips,
+                        summary = viewModel::tripSummary,
+                        open = viewModel::openTrip,
+                        onShare = { trip, share ->
+                            viewModel.exportTrip(trip, share).also { export ->
+                                if (export.files.isNotEmpty()) runCatching { startActivity(viewModel.shareTrip(export)) }
+                            }
+                        },
+                        onDelete = viewModel::deleteTrip,
                     ),
                 )
             }
